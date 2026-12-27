@@ -7,9 +7,9 @@ if (!process.env.CI && !process.argv.includes('--here')) { console.error('protec
 const Ob = require('javascript-obfuscator');
 const ROOT = path.join(__dirname, '..');
 const NOTICE = '/* Mitakshara by ZyroViel. (c) 2026 ZyroViel. All rights reserved. Licensed for one activated computer; copying, reverse engineering or redistribution is prohibited. */\n';
-const SKIP = new Set(['words.js']); // a plain word list, nothing to protect
+const SKIP = new Set(['words.js', 'wisdom-data.js']); // plain word list and public quotes/facts, nothing to protect
 const files = [...fs.readdirSync(path.join(ROOT, 'main')).filter(f => f.endsWith('.js') && !SKIP.has(f)).map(f => ['main', f]),
-  ...fs.readdirSync(path.join(ROOT, 'renderer')).filter(f => f.endsWith('.js')).map(f => ['renderer', f])];
+  ...fs.readdirSync(path.join(ROOT, 'renderer')).filter(f => f.endsWith('.js') && !SKIP.has(f)).map(f => ['renderer', f])];
 const common = { compact: true, simplify: true, identifierNamesGenerator: 'hexadecimal', renameGlobals: false, stringArray: true, stringArrayEncoding: ['base64'],
   stringArrayThreshold: 0.75, stringArrayRotate: true, stringArrayShuffle: true, splitStrings: false, numbersToExpressions: false, selfDefending: false,
   debugProtection: false, disableConsoleOutput: false, unicodeEscapeSequence: false, transformObjectKeys: false, ignoreImports: true, sourceMap: false };

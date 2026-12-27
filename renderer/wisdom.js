@@ -4,7 +4,7 @@
    (the judgment, the Act, the speech or the book) in December 2026. Old texts are in public domain
    or quoted briefly with their source.
    k: q = quote, m = maxim, f = did you know, c = landmark case, d = on this day (d: 'MM-DD'). */
-const WISDOM = [
+var WISDOM = [
   // ---- quotes: India ----
   { k: 'q', t: 'Satyameva Jayate. Truth alone triumphs.', by: 'Mundaka Upanishad', src: 'National motto of India' },
   { k: 'q', t: 'Yato Dharmastato Jayah. Where there is dharma, there is victory.', by: 'Mahabharata', src: 'Motto of the Supreme Court of India' },
@@ -110,7 +110,10 @@ const WISDOM = [
   { k: 'd', d: '10-02', t: 'Gandhi Jayanti. Mahatma Gandhi, a barrister of the Inner Temple, practised law for some twenty years before he led the freedom movement.', by: 'On this day', src: '2 October 1869' },
   { k: 'd', d: '09-09', t: 'On this day in 2005 the Hindu Succession (Amendment) Act came into force, making daughters coparceners by birth.', by: 'On this day', src: '9 September 2005' },
 ];
-const WISDOM_KIND = { q: 'Words of the law', m: 'Legal maxim', f: 'Did you know?', c: 'Landmark judgment', d: 'On this day' };
+const WISDOM_KIND = { q: 'Words of the law', w: 'Words to live by', m: 'Legal maxim', f: 'Did you know?', c: 'Landmark judgment', d: 'On this day' };
+/* the large checked library (wisdom-data.js) is added to the hand-picked list above, without repeats */
+(() => { if (typeof WISDOM_MORE === 'undefined') return; const seen = new Set(WISDOM.map(w => w.t.toLowerCase().replace(/[^a-z0-9]/g, '')));
+  for (const w of WISDOM_MORE) { const k = w.t.toLowerCase().replace(/[^a-z0-9]/g, ''); if (!seen.has(k)) { seen.add(k); WISDOM.push(w); } } })();
 
 /* the panel shown on the sign-in screen while Mitakshara is locked */
 function wisdomPanel(holder) {
@@ -128,11 +131,11 @@ function wisdomPanel(holder) {
     const w = list[i];
     card.classList.remove('wz-in'); void card.offsetWidth; if (!still) card.classList.add('wz-in');
     holder.querySelector('.wz-kind').textContent = WISDOM_KIND[w.k];
-    holder.querySelector('.wz-text').textContent = w.k === 'q' ? `\u201C${w.t}\u201D` : w.t;
+    holder.querySelector('.wz-text').textContent = (w.k === 'q' || w.k === 'w') ? `\u201C${w.t}\u201D` : w.t;
     holder.querySelector('.wz-text').className = 'wz-text' + (w.t.length > 150 ? ' long' : '');
-    holder.querySelector('.wz-by').textContent = w.k === 'q' || w.k === 'm' ? `\u2014 ${w.by}` : '';
+    holder.querySelector('.wz-by').textContent = w.k === 'q' || w.k === 'w' || w.k === 'm' ? `\u2014 ${w.by}` : '';
     holder.querySelector('.wz-src').textContent = w.src || '';
-    holder.querySelector('.wz-count').textContent = `${i + 1} of ${list.length}`;
+    holder.querySelector('.wz-count').textContent = `${(i + 1).toLocaleString("en-IN")} of ${list.length.toLocaleString("en-IN")}`;
   };
   const go = d => { i = (i + d + list.length) % list.length; draw(); };
   const start = () => { clearInterval(timer); if (!still) timer = setInterval(() => { if (!document.body.contains(holder)) return clearInterval(timer); go(1); }, 14000); };
