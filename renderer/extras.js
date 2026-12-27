@@ -94,7 +94,7 @@ const HELP = [
   { p: '*', t: 'See what needs attention', k: 'alerts bell overdue today hearing pending', steps: [{ s: '#tb_bell', x: 'The bell shows hearings today, outcomes not recorded, overdue bills and new law updates. Click a line to go there.' }] },
   { p: '*', t: 'Lock Mitakshara when you step away', k: 'lock password security leave', steps: [{ s: '#lockbtn', x: 'Click Lock or press Ctrl + L. Your password is needed to open it again. It also locks by itself after some minutes of no use.' }] },
   { p: '*', t: 'Make the left menu smaller', k: 'collapse menu sidebar space', steps: [{ s: '#side_toggle', x: 'Click to show only icons. Click again to show names.' }] },
-  { p: '*', t: 'Install a new version', k: 'update new version upgrade', steps: [{ s: '#tb_upd', x: 'When a new version is ready, a gold Update button shows here. One click: Mitakshara closes, updates and opens again. Your data stays as it is.' }, { go: goTab('Settings'), s: '#up_chk', x: 'You can also check yourself here, in Settings.' }] },
+  { p: '*', t: 'Install a new version', k: 'update new version upgrade', steps: [{ s: '#tb_upd', x: 'When a new version is ready, a gold Update button shows here (Mitakshara looks at every sign-in and every hour). One click: Mitakshara closes, installs quietly and opens again by itself, in about a minute. Your data stays as it is.' }, { go: goTab('Settings'), s: '#up_chk', x: 'You can also check yourself here, in Settings.' }] },
   // Today
   { p: 'Today', t: "See today's hearings and what is pending", k: 'today hearings pending work dashboard', steps: [{ go: goTab('Today'), s: '#page h1', x: 'Today shows your hearings, outcomes to record, bills due and new law updates. Click any line to open it.' }] },
   { p: 'Today', t: 'Plan tomorrow', k: 'tomorrow cause list next day plan', steps: [{ go: goTab('Diary'), s: '#dy_next', x: 'In Diary, move to the next day or week to see what is coming. Hearings show in colour by type.' }] },
@@ -114,7 +114,10 @@ const HELP = [
   { p: 'Diary', t: 'See only one member or one court', k: 'filter member court junior', steps: [{ go: goTab('Diary'), s: '#dy_member', x: 'Show dates of one team member, or of one court.' }] },
   // Team
   { p: 'Team', t: 'Add a team member', k: 'junior staff clerk add member', steps: [{ go: goTab('Team'), s: '#tm_add', x: 'Add a junior, clerk or staff member. Type the PIN code and the address fills by itself. Only the last 4 digits of Aadhaar are kept.' }] },
-  { p: 'Team', t: 'Make a member inactive or remove them', k: 'inactive remove delete member left', steps: [{ go: goTab('Team'), s: '#tm_tbl', x: 'In the member\'s row, use Make inactive. Their work can be given to someone else. Remove deletes a member who has no history.' }] },
+  { p: 'Team', t: 'Deactivate a member who has left', k: 'inactive deactivate remove delete member left stop', steps: [{ go: goTab('Team'), s: '#tm_logins', x: 'Under "Logins and what each person may do", press Deactivate in their row. Their login stops at once, their coming hearings and cases come back to you, and every detail is kept. "Activate again" brings them back.' }] },
+  { p: 'Team', t: 'See past team members and all their details', k: 'past former old left inactive removed history team', steps: [{ go: () => { S.tab = 'Team'; S.tf = { ...(S.tf || {}), show: 'Past team' }; shellView(); }, s: '#tm_show', x: 'Choose "Past team" here to list everyone who left or was removed. "All" shows everyone.' }, { s: '[data-tmrec]', x: 'Press Full record for any person: their details, login, every sign-in, cases led, hearings attended and what they did in Mitakshara.' }] },
+  { p: 'Team', t: 'Choose exactly what each person may do', k: 'access permission tick rights allow junior clerk view only control', steps: [{ go: goTab('Team'), s: '#tm_logins', x: 'Give the person a login first. Then press Change access in their row.' }, { s: '[data-lperm]', x: 'Tick what they may see and change. Use Tick all, Untick all, or a ready set (associate, junior, clerk). Ticking "change" also ticks "see". It applies at their next sign-in.' }] },
+  { p: 'Team', t: 'Erase a former member\'s personal details', k: 'erase delete personal data privacy dpdp former', steps: [{ go: () => { S.tab = 'Team'; S.tf = { ...(S.tf || {}), show: 'Past team' }; shellView(); }, s: '[data-tmrec]', x: 'Open their Full record, then press "Erase personal details" and type ERASE. Their name stays in past cases; mobile, PAN, address, pay and login details are deleted for good.' }] },
   // Drafting
   { p: 'Drafting', t: 'Make a draft from a template', k: 'draft template bail petition notice affidavit', steps: [{ go: goTab('Drafting', () => { S.dv = { mode: 'list', tab: 'Templates', q: '', cat: '' }; }), s: '#dt_q', x: 'Search for a template, for example bail or notice.' }, { s: '.tcard', x: 'Click a template. Choose the client and case: the draft fills itself.' }] },
   { p: 'Drafting', t: 'Edit a draft like in MS Word', k: 'word format margin font colour table edit page', steps: [{ go: goTab('Drafting', () => { S.dv = { mode: 'list', tab: 'Templates', q: '', cat: '' }; }), s: '.tcard', x: 'Open any template or draft. The draft opens as a Word page: change fonts, colours, margins (File > Page setup), tables, headers and footers. It saves by itself.' }] },
@@ -160,6 +163,31 @@ function helpOpen() {
   $('#hd_page').onclick = () => { const list = HELP.filter(h => h.p === here); d.remove(); tourRun(list.flatMap(h => h.steps.map(s => ({ ...s, title: h.t }))), 'Quick tour of ' + here); };
   d.addEventListener('keydown', e => { if (e.key === 'Escape') d.remove(); });
 }
+/* Today: a "Start here" checklist in place of the old build stages; each step ticks itself when done */
+(() => {
+  const prev = PAGES.Today;
+  PAGES.Today = async (...a) => {
+    const r = await prev(...a);
+    const box = $('#t_stages'); if (!box) return r;
+    if (typeof isMember === 'function' && isMember()) { box.remove(); return r; }
+    const team = (D.team || []).filter(t => t.id !== 'me' && !t.deleted).length, P = D.practice || {};
+    const steps = [
+      ['Add your practice details', 'Name, chamber, bank and UPI print on every bill and letter.', !!(P.advocate && (P.phone || P.upi)), 'Bank, UPI and signature on bills'],
+      ['Keep your Recovery Kit safe', 'The 24 words are the only way back in if the password is forgotten. Print it once and keep the paper locked away.', false, 'Change password or print the Recovery Kit'],
+      ['Add your first client', 'With their documents. Mitakshara gives each client a permanent code.', (D.clients || []).length > 0, 'Add a new client'],
+      ['Start a case from its CNR', 'Mitakshara fills the court, parties and dates from eCourts.', (D.cases || []).length > 0, 'Start a new case from its CNR number'],
+      ['Add your team and give logins', 'Juniors and clerks sign in with their own password and see only what you tick.', team > 0, 'Give a junior or clerk their own login'],
+      ['Make your first bill', 'GST or simple, with a UPI QR code to pay.', (D.invoices || []).length > 0, 'Make a bill (GST or simple)'],
+      ['Turn on automatic backup', 'A locked copy of everything, to a pen drive or another folder.', false, 'Back up my data'],
+    ];
+    const done = steps.filter(x => x[2]).length;
+    box.innerHTML = `<div class="flex between"><h2>Start here</h2><span class="small muted">${done} of ${steps.length} done</span></div>
+      ${steps.map(([t, x, ok, help], i) => `<div class="stage ${ok ? 'done' : ''}"><div class="n">${ok ? '&#10003;' : i + 1}</div><div class="grow"><b>${esc(t)}</b><div class="small muted">${esc(x)}</div></div><button class="btn ghost sm" data-sh="${esc(help)}">Show me</button></div>`).join('')}
+      <div class="small muted mt8">Anything else: press <b>Help &amp; tour</b> at the bottom left and type what you want to do.</div>`;
+    box.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => { const h = HELP.find(x => x.t === b.dataset.sh); if (h) tourRun(h.steps, h.t); });
+    return r;
+  };
+})();
 /* guided walk-through: dims the page, lights up one thing, says what to do */
 async function tourRun(steps, title) {
   if (!steps || !steps.length) return toast('No tour for this page yet.');

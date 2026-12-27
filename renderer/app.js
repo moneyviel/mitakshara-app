@@ -213,7 +213,7 @@ PAGES.Today = () => {
   const h = new Date().getHours(); const greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   page(`<div class="top"><div><h1>${greet}${name ? ', ' + esc(name) : ''}</h1><div class="muted">${fd(new Date())}</div></div></div>
    <div id="t_slot"></div>
-   <div class="card"><h2>Building Mitakshara, stage by stage</h2>
+   <div class="card" id="t_stages"><h2>Building Mitakshara, stage by stage</h2>
     ${STAGES.map(([t], i) => `<div class="stage ${i < DONE_STAGES ? 'done' : i === DONE_STAGES ? 'now' : ''}"><div class="n">${i < DONE_STAGES ? '&#10003;' : i + 1}</div><div><b>${t}</b><div class="small muted">${i < DONE_STAGES ? 'Ready to use' : i === DONE_STAGES ? 'Next' : 'Planned'}</div></div></div>`).join('')}</div>`);
 };
 PAGES.soon = () => {
