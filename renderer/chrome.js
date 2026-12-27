@@ -175,6 +175,7 @@ function updCard() {
 }
 async function updCheck() {
   if (!S.status?.vault?.unlocked || S.upd.state === 'busy') return;
+  S._updAt = Date.now();
   try { const r = await call('updateCheck'); if (r && r.ok && !r.upToDate && r.version) { S.upd = { ...S.upd, state: 'ready', version: r.version, size: r.size }; updPaint(); updCard(); } } catch {}
 }
 async function updRun() {
@@ -197,8 +198,11 @@ let updTimer = null;
 const _shellU = shellView;
 shellView = function (...a) {
   const r = _shellU.apply(this, a);
+  // look for a new version at every sign-in, every hour, and when the window comes back to the front (at most every 30 minutes)
+  if (S.status?.vault?.unlocked && S._updSignin !== S.status.vault.who?.name + '|' + (S._signins || 0)) { S._updSignin = S.status.vault.who?.name + '|' + (S._signins || 0); setTimeout(updCheck, 4000); }
   if (!updTimer && S.status?.vault?.unlocked) {
-    updTimer = setInterval(updCheck, 6 * 3600 * 1000); setTimeout(updCheck, 4000);
+    updTimer = setInterval(updCheck, 3600 * 1000);
+    window.addEventListener('focus', () => { if (Date.now() - (S._updAt || 0) > 30 * 60e3) updCheck(); });
     call('updateJustDone').then(j => { if (j) setTimeout(() => toast('Mitakshara is now on version ' + S.status.version + '. Welcome back.'), 800); }).catch(() => {});
   }
   return r;

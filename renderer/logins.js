@@ -78,7 +78,7 @@ function tempPassword() {
 (() => {
   const prev = start;
   start = async function (msg) {
-    S._counted = null; S._noticeAsked = false; S._writable = null;
+    S._counted = null; S._noticeAsked = false; S._writable = null; S._signins = (S._signins || 0) + 1;
     const st = await call('status');
     if (st.licence.valid && st.vault.unlocked && st.vault.who && st.vault.who.mustChange) { S.status = st; return firstPasswordView(); }
     return prev(msg);
