@@ -13,7 +13,7 @@ f	Athenian courts timed speeches with a water clock, the klepsydra, so each side
 f	The Gortyn Code of Crete, from the 5th century BCE, was carved on a stone wall and written boustrophedon: one line left to right, the next right to left.	Did you know	Ancient Greece
 f	Rome's Twelve Tables were drafted around 451-450 BCE by the decemviri, a board of ten men appointed for the task.	Did you know	Ancient Rome
 f	No original of the Twelve Tables survives. They were probably lost when the Gauls sacked Rome around 390 BCE; we know them only from later writers' quotations.	Did you know	Ancient Rome
-f	Justinian's great compilation, made in 529-534 CE, had four parts: the Code, the Digest (or Pandects), the Institutes and the Novels.	Did you know	Byzantine Empire
+f	Justinian's great compilation, made in 529-534 CE, comprised the Code, the Digest (or Pandects) and the Institutes; his later new laws, the Novels, were added after 534.	Did you know	Byzantine Empire
 f	The name "Corpus Juris Civilis" for Justinian's law books was not his own: it was given in a printed edition of 1583 by Dionysius Gothofredus.	Did you know	Europe
 f	Justinian's Digest of 533 CE, prepared by a commission under Tribonian, condensed the writings of classical Roman jurists into 50 books.	Did you know	Byzantine Empire
 f	The rediscovery of Justinian's Digest in Italy in the late 11th century sparked the study of Roman law at Bologna, whose university is traditionally dated to 1088.	Did you know	Italy
@@ -28,7 +28,7 @@ f	The Ottoman Mecelle, issued between 1869 and 1876, codified Hanafi civil law i
 f	The Tang Code of China, first issued in 624 CE, is the oldest Chinese code to survive in full, in its annotated version of 653. It shaped the laws of Japan, Korea and Vietnam.	Did you know	China
 f	Japan's Seventeen-Article Constitution, attributed to Prince Shotoku in 604 CE, opens with the principle that harmony is to be valued.	Did you know	Japan
 f	Japan's Taiho Code of 701 CE, modelled on Chinese Tang law, set up a centralised state run by written law.	Did you know	Japan
-f	The laws of King Aethelberht of Kent, from around 600 CE, are the oldest surviving document written in the English language.	Did you know	England
+f	The laws of King Aethelberht of Kent, from around 600 CE, are the earliest known laws written in the English language, and perhaps the first document of any kind written in English.	Did you know	England
 f	Aethelberht's laws fixed compensation for injuries part by part of the body, a set price for each tooth, finger and toe.	Did you know	England
 f	"Wergild", man-price, was the value set on a person's life in early Germanic and Anglo-Saxon law, payable by a killer to the victim's kin.	Did you know	England
 f	Alfred the Great issued his law book, the Domboc, in the late 9th century, drawing on earlier Anglo-Saxon laws and on the Bible.	Did you know	England
@@ -245,7 +245,7 @@ f	Christopher Columbus Langdell, dean of Harvard Law School from 1870, brought i
 f	The American Bar Association was founded in 1878 at Saratoga Springs, New York.	Did you know	United States
 f	The Harvard Law Review was first published in 1887.	Did you know	United States
 f	The Emancipation Proclamation took effect on 1 January 1863; slavery was abolished throughout the United States by the 13th Amendment in 1865.	Did you know	United States
-f	The 14th Amendment (1868) guarantees equal protection of the laws and due process to all persons in the United States.	Did you know	United States
+f	The 14th Amendment (1868) bars every U.S. state from denying any person due process of law or the equal protection of the laws.	Did you know	United States
 f	The 19th Amendment (1920) barred the United States and the states from denying the vote on account of sex.	Did you know	United States
 f	The Treaty of Waitangi was signed in 1840 between the British Crown and Maori chiefs; it has English and Maori texts that differ in meaning.	Did you know	New Zealand
 f	The Universal Declaration of Human Rights is said to be the most translated document in the world.	Did you know	United Nations
@@ -262,7 +262,7 @@ f	The European Convention on Human Rights was signed in Rome in 1950 and came in
 f	The European Convention on Human Rights was drafted with a large role played by British lawyers, among them David Maxwell Fyfe, a Nuremberg prosecutor.	Did you know	Council of Europe
 f	In 1215 King John's barons forced Magna Carta on him; within weeks Pope Innocent III declared it null and void.	Did you know	England
 f	The jury of twelve became standard in English common law; Scottish criminal juries traditionally had fifteen members.	Did you know	Scotland
-f	The Statute of Westminster 1931 gave the dominions of Canada, Australia, New Zealand, South Africa, Ireland and Newfoundland legislative independence from Britain.	Did you know	Commonwealth
+f	The Statute of Westminster 1931 gave the dominions legislative independence from Britain; Australia and New Zealand adopted it only in 1942 and 1947, and Newfoundland never did.	Did you know	Commonwealth
 f	Canada's Charter of Rights and Freedoms includes a "notwithstanding clause", section 33, letting legislatures override certain rights for up to five years.	Did you know	Canada
 f	The Napoleonic Code was promulgated on 21 March 1804. Belgium and Luxembourg still use versions of it today.	Did you know	France
 f	The French Declaration of the Rights of Man and of the Citizen of 1789 is still part of France's constitutional law.	Did you know	France
@@ -404,7 +404,7 @@ c	First Certification Judgment (1996): the court refused to certify the first dr
 c	Raila Odinga v IEBC (2017): the presidential election result was nullified for irregularities and a fresh election ordered.	Landmark judgment	Supreme Court, Kenya
 c	Luth (1958): basic rights are an objective order of values that radiates into private law, including civil disputes.	Landmark judgment	Federal Constitutional Court, Germany
 c	Census Act case (1983): the Basic Law protects a right to informational self-determination over personal data.	Landmark judgment	Federal Constitutional Court, Germany
-c	Solange I (1974) and Solange II (1986): German courts would not review EC law "so long as" the Community protected fundamental rights adequately.	Landmark judgment	Federal Constitutional Court, Germany
+c	Solange I (1974): German courts would review EC law so long as the Community lacked adequate rights protection. Solange II (1986): they would not review it so long as the Community protected fundamental rights adequately.	Landmark judgment	Federal Constitutional Court, Germany
 c	Aviation Security Act case (2006): a law allowing hijacked planes carrying passengers to be shot down violated human dignity.	Landmark judgment	Federal Constitutional Court, Germany
 c	Blanco (1873): the liability of the state for harm caused by public services is governed by administrative law, not the Civil Code.	Landmark judgment	Tribunal des conflits, France
 c	Commune de Morsang-sur-Orge (1995): a mayor could ban "dwarf-throwing" shows, as respect for human dignity is part of public order.	Landmark judgment	Conseil d'Etat, France
@@ -549,7 +549,7 @@ d	On this day in 1979 the UN General Assembly adopted the Convention on the Elim
 d	On this day in 1965 the UN General Assembly adopted the Convention on the Elimination of All Forms of Racial Discrimination.	On this day	12-21
 d	On this day in 1937 Ireland's Constitution came into force.	On this day	12-29
 d	On this day in 1984 the UN General Assembly adopted the Convention against Torture.	On this day	12-10
-d	On this day in 1987 the Convention against Torture entered into force; it is now the UN Day in Support of Victims of Torture.	On this day	06-26
+d	On this day in 1987 the UN Convention against Torture entered into force; 26 June is now the International Day in Support of Victims of Torture.	On this day	06-26
 d	On this day in 2023 the U.S. Supreme Court decided Students for Fair Admissions v Harvard.	On this day	06-29
 d	On this day in 2006 Germany's Constitutional Court struck down the law allowing hijacked passenger planes to be shot down.	On this day	02-15
 d	On this day in 2025 the International Court of Justice gave its advisory opinion on states' obligations on climate change.	On this day	07-23
