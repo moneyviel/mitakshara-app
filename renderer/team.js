@@ -4,14 +4,15 @@ const mName = x => x.first_name ? `${x.first_name} ${x.last_name || ''}`.trim() 
 PAGES.Team = async () => {
   await loadD(); const t0 = todayISO(); S.tf = S.tf || { show: 'Active', q: '' };
   const stat = id => { const att = D.hearings.filter(h => h.done && (h.attended || []).includes(id)); return { total: att.length, month: att.filter(h => h.date >= addDays(t0, -30)).length, up: D.hearings.filter(h => !h.done && h.date >= t0 && (h.assigned || []).includes(id)).length, lead: D.cases.filter(c => c.status !== 'Completed' && c.lead === id).length }; };
-  const all = teamAll(true).filter(x => !x.deleted && (S.tf.show === 'All' || (S.tf.show === 'Active' ? x.active !== false : x.active === false)));
-  const inact = D.team.filter(x => !x.deleted && x.active === false).length;
+  if (S.tf.show === 'Inactive') S.tf.show = 'Past team';
+  const all = teamAll(true).filter(x => S.tf.show === 'All' || (S.tf.show === 'Active' ? x.active !== false && !x.deleted : (x.active === false || x.deleted)));
+  const inact = D.team.filter(x => x.deleted || x.active === false).length;
   page(`<div class="top"><div><h1>Team</h1><div class="muted">Juniors, associates and staff. Each has a role with set duties. Choose who attends each hearing.</div></div><button class="btn" id="tm_add">+ Add team member</button></div>
-   <div class="card mb14"><div class="filters"><div class="span2"><label>Search</label><input id="tm_q" value="${esc(S.tf.q)}" placeholder="Name, role, mobile"></div><div><label>Show</label><select id="tm_show">${['Active', 'Inactive', 'All'].map(o => `<option ${S.tf.show === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div></div>${inact && S.tf.show === 'Active' ? `<div class="small muted mt8">${plural(inact, 'inactive member')} hidden. Choose "Inactive" to see them.</div>` : ''}</div>
+   <div class="card mb14"><div class="filters"><div class="span2"><label>Search</label><input id="tm_q" value="${esc(S.tf.q)}" placeholder="Name, role, mobile"></div><div><label>Show</label><select id="tm_show">${['Active', 'Past team', 'All'].map(o => `<option ${S.tf.show === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div></div>${inact && S.tf.show === 'Active' ? `<div class="small muted mt8">${plural(inact, 'past team member')} (inactive or removed) hidden. Choose "Past team" to see them with all their details.</div>` : ''}</div>
    <div class="card"><div class="tblwrap"><table class="tbl" id="tm_tbl"><thead><tr><th>Name</th><th>Role</th><th>Duties</th><th>Mobile</th><th>Lead in</th><th>Attended</th><th>Last 30 days</th><th>Coming dates</th><th></th></tr></thead><tbody>
-   ${all.map(x => { const s = stat(x.id); return `<tr class="${x.active === false ? 'muted' : ''}" data-s="${esc([mName(x), x.role, x.mobile].join(' ').toLowerCase())}"><td><div class="flex"><span class="avatar">${esc(mName(x).split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase())}</span><div><b>${esc(mName(x))}</b>${x.active === false ? ' <span class="tag grey">Inactive</span>' : ''}${x.enrolment ? `<div class="small muted">Enrolment ${esc(x.enrolment)}</div>` : ''}</div></div></td><td>${esc(x.role)}</td>
+   ${all.map(x => { const s = stat(x.id); return `<tr class="${x.active === false ? 'muted' : ''}" data-s="${esc([mName(x), x.role, x.mobile].join(' ').toLowerCase())}"><td><div class="flex"><span class="avatar">${esc(mName(x).split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase())}</span><div><b>${esc(mName(x))}</b>${x.deleted ? ` <span class="tag grey">Removed${x.removed_on ? ' ' + fd(x.removed_on) : ''}</span>` : x.active === false ? ` <span class="tag grey">Inactive${x.inactive_since ? ' since ' + fd(x.inactive_since) : ''}</span>` : ''}${x.enrolment ? `<div class="small muted">Enrolment ${esc(x.enrolment)}</div>` : ''}</div></div></td><td>${esc(x.role)}</td>
      <td>${(x.duties || []).map(d => `<span class="tag grey">${esc(d)}</span>`).join(' ') || '<span class="small muted">All</span>'}</td><td>${esc(x.mobile || '-')}</td><td>${plural(s.lead, 'case')}</td><td>${s.total}</td><td>${s.month}</td><td>${s.up}</td>
-     <td>${x.id === 'me' ? '<span class="small muted">You</span>' : `<div class="flex"><button class="btn ghost sm" data-tmedit="${x.id}">Edit</button>${x.active === false ? `<button class="btn ghost sm" data-tmact="${x.id}">Make active</button>` : `<button class="btn ghost sm" data-tmoff="${x.id}">Make inactive</button>`}<button class="btn ghost sm red-text" data-tmdel="${x.id}">Remove</button></div>`}</td></tr>`; }).join('')}</tbody></table></div></div>`);
+     <td>${x.id === 'me' ? '<span class="small muted">You</span>' : x.deleted ? `<div class="flex"><button class="btn ghost sm" data-tmrec="${esc(x.id)}">Full record</button></div>` : `<div class="flex"><button class="btn ghost sm" data-tmrec="${esc(x.id)}">Full record</button><button class="btn ghost sm" data-tmedit="${x.id}">Edit</button>${x.active === false ? `<button class="btn ghost sm" data-tmact="${x.id}">Make active</button>` : `<button class="btn ghost sm" data-tmoff="${x.id}">Make inactive</button>`}<button class="btn ghost sm red-text" data-tmdel="${x.id}">Remove</button></div>`}</td></tr>`; }).join('')}</tbody></table></div></div>`);
   $('#tm_add').onclick = () => teamModal();
   $('#tm_show').onchange = e => { S.tf.show = e.target.value; PAGES.Team(); };
   const f = () => { S.tf.q = $('#tm_q').value; const t = S.tf.q.trim().toLowerCase(); $$('#tm_tbl tbody tr[data-s]').forEach(r => r.classList.toggle('hidden', !!t && !r.dataset.s.includes(t))); }; $('#tm_q').oninput = f; f();
@@ -32,15 +33,14 @@ async function setInactive(id, off) {
 }
 function removeMember(id) {
   const x = D.team.find(t => t.id === id); const used = D.hearings.some(h => (h.attended || []).includes(id) || (h.assigned || []).includes(id)) || D.cases.some(c => c.lead === id);
-  const m = modal(`<h2>Remove ${esc(mName(x))}?</h2><p>${used ? 'This person appears in past hearings or cases. Their name stays in those records, but they will no longer appear anywhere else.' : 'This person will be removed from the team.'}</p>
+  const m = modal(`<h2>Remove ${esc(mName(x))}?</h2><p>They move to <b>Past team</b> with all their details, work and login history kept, and can no longer sign in. Coming hearings and cases they lead go back to you.</p>
     ${used ? '<div class="small muted">Tip: "Make inactive" keeps them in the list for later, e.g. a junior on leave.</div>' : ''}
     <label>Type REMOVE to confirm</label><input id="rm_t"><div class="flex end mt14"><button class="btn ghost" data-x>Cancel</button><button class="btn red" id="rm_go">Remove</button></div>`);
   m.querySelector('#rm_go').onclick = async () => {
     if ($('#rm_t').value.trim() !== 'REMOVE') return toast('Type REMOVE in capital letters.');
     const t0 = todayISO(); D.hearings.forEach(h => { if (!h.done && h.date >= t0 && (h.assigned || []).includes(id)) h.assigned = h.assigned.filter(a => a !== id).concat(h.assigned.length === 1 ? ['me'] : []); });
     D.cases.forEach(c => { if (c.status !== 'Completed' && c.lead === id) c.lead = 'me'; });
-    if (used) Object.assign(x, { deleted: true, active: false, removed_on: t0, mobile: '', email: '', pan: '', aadhaar_last4: '', addr: {}, dob: '', emergency_name: '', emergency_mobile: '' });
-    else D.team = D.team.filter(t => t.id !== id);
+    Object.assign(x, { deleted: true, active: false, removed_on: t0, inactive_since: x.inactive_since || t0 });
     await saveD('team', 'hearings', 'cases'); m.close(); toast('Removed.'); redraw();
   };
 }

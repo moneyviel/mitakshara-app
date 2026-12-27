@@ -14,7 +14,7 @@ async function loadD(force) {
   D.loaded = true;
   // give every client a permanent client code (older records get one now)
   const missing = D.clients.filter(c => !c.code).sort((a, b) => (a.created || '').localeCompare(b.created || ''));
-  if (missing.length) { missing.forEach(c => c.code = nextClientCode(c.created)); await saveD('clients', 'counters'); }
+  if (missing.length && (typeof can !== 'function' || can('clients.edit'))) { missing.forEach(c => c.code = nextClientCode(c.created)); await saveD('clients', 'counters'); }
 }
 /* Client code: C + year joined + running number, e.g. C26-0001. Never changes, never reused. */
 function nextClientCode(when) {

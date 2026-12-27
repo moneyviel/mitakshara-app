@@ -7,7 +7,7 @@ const viewproto = require('./viewproto');
 protocol.registerSchemesAsPrivileged([viewproto.PRIVILEGES]);
 const path = require('path');
 const { Vault } = require('./vault');
-const { mayRead, mayWrite, forMember } = require('./vault');
+const { mayRead, mayWrite, forMember, has } = require('./vault');
 const { Usage } = require('./usage');
 let usage = null;
 const WORDS = require('./words');
@@ -19,6 +19,8 @@ let viewCache = null; // { fid, buf } last file decrypted for viewing
 function wipeTemp() { viewCache = null; if (typeof tempFiles !== 'undefined') tempFiles.clear(); if (openTemp) { try { fs.rmSync(openTemp, { recursive: true, force: true }); } catch {} openTemp = null; } }
 const MAX_FILE = 250 * 1024 * 1024;
 function docsDir() { const d = path.join(vault.dir, 'docs'); fs.mkdirSync(d, { recursive: true }); return d; }
+const madeHere = new Set(); // files a team login added or made in this sign-in (cleared at lock)
+const FILE_KEYS = [['docs.open', ['documents']], ['accounts.view', ['expenses', 'invoices', 'payments', 'client_money']], ['library', ['library', 'law_items']], ['drafting', ['templates', 'drafts']], ['cases.view', ['cases']]];
 function storeFile(p) {
   const st = fs.statSync(p);
   if (!st.isFile()) throw new Error('Not a file: ' + path.basename(p));
@@ -26,19 +28,28 @@ function storeFile(p) {
   const buf = fs.readFileSync(p);
   const fid = crypto.randomUUID();
   fs.writeFileSync(path.join(docsDir(), fid + '.enc'), vault.encryptBlob(buf, 'file:' + fid), { mode: 0o600 });
+  if (vault.who && vault.who.kind === 'member') madeHere.add(fid);
   return { fid, filename: path.basename(p), size: st.size, sha256: crypto.createHash('sha256').update(buf).digest('hex'), added: new Date().toISOString() };
 }
 function storeBuffer(buf, filename) {
   if (buf.length > MAX_FILE) throw new Error(filename + ' is larger than 250 MB.');
   const fid = crypto.randomUUID();
   fs.writeFileSync(path.join(docsDir(), fid + '.enc'), vault.encryptBlob(buf, 'file:' + fid), { mode: 0o600 });
+  if (vault.who && vault.who.kind === 'member') madeHere.add(fid);
   return { fid, filename, size: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex'), added: new Date().toISOString() };
 }
 const tempFiles = new Map(); // previews made by the app (not saved); cleared on lock
 function tempPut(buf, filename) { const fid = crypto.randomUUID(); tempFiles.set(fid, buf); if (tempFiles.size > 20) tempFiles.delete(tempFiles.keys().next().value); return { fid, filename, size: buf.length }; }
+function fileAllowed(fid) {
+  if (!vault || !vault.who || vault.who.kind !== 'member') return true;
+  if (madeHere.has(fid)) return true;
+  for (const [perm, keys] of FILE_KEYS) if (has(vault.who, perm)) for (const k of keys) { const v = vault.data[k]; if (v && JSON.stringify(v).includes(fid)) return true; }
+  return false;
+}
 function readStored(fid) {
   if (tempFiles.has(fid)) return tempFiles.get(fid);
   if (!/^[0-9a-f-]{36}$/.test(fid)) throw new Error('Bad file id');
+  if (!fileAllowed(fid)) throw new Error('This file is not open to your login. Please ask the advocate.');
   return vault.decryptBlob(fs.readFileSync(path.join(docsDir(), fid + '.enc')), 'file:' + fid);
 }
 const { Licence } = require('./licence');
@@ -114,7 +125,7 @@ function menu() {
 }
 
 function lockNow(reason) {
-  wipeTemp(); snapshotUsage(); try { if (typeof handlers !== 'undefined' && handlers.phoneStop) handlers.phoneStop(); } catch {}
+  wipeTemp(); snapshotUsage(); madeHere.clear(); try { if (typeof handlers !== 'undefined' && handlers.phoneStop) handlers.phoneStop(); } catch {}
   if (vault && vault.isUnlocked()) { vault.lock(); if (win) win.webContents.send('locked', reason); }
 }
 function startIdleWatch() {
@@ -135,7 +146,7 @@ const handlers = {
       version: VERSION, platform: process.platform,
       licence: lic,
       vault: { exists, unlocked: vault.isUnlocked(), profile: vault.profile(), autoLockMin: exists ? (vault.meta().autoLockMin || 10) : 10,
-        who: vault.who ? { kind: vault.who.kind, name: vault.who.kind === 'member' ? vault.who.name : (vault.profile() || {}).name, level: vault.who.level || 'owner', mustChange: !!vault.who.mustChange } : null },
+        who: vault.who ? { kind: vault.who.kind, name: vault.who.kind === 'member' ? vault.who.name : (vault.profile() || {}).name, level: vault.who.level || 'owner', perms: vault.who.perms || null, mustChange: !!vault.who.mustChange } : null },
     };
   },
   async activate({ email, key }) { return licence.activate(email, key); },
@@ -245,7 +256,15 @@ const handlers = {
   async setData({ key, value }) {
     needOpen(); needOwnPassword(); if (!/^[a-z_]{2,40}$/.test(key)) throw new Error('bad key');
     if (!mayWrite(vault.who, key)) throw new Error('Your login cannot change this. Please ask the advocate.');
-    vault.data[key] = value; vault.save();
+    if (key === 'documents' && vault.who.kind === 'member' && !has(vault.who, 'docs.edit')) {
+      // without "add and delete documents": only new records, never removing one or changing its files
+      const fids = r => (Array.isArray(r && r.files) ? r.files : []).map(f => f && f.fid).sort().join(',');
+      const now = new Map((Array.isArray(value) ? value : []).map(r => [r && r.id, r]));
+      for (const old of vault.data.documents || []) { const n = now.get(old.id); if (!n || fids(n) !== fids(old)) throw new Error('Your login cannot remove documents or change their files. Please ask the advocate.'); }
+      const known = new Set((vault.data.documents || []).map(r => r.id));
+      for (const r of now.values()) if (!known.has(r && r.id)) for (const f of (r && r.files) || []) if (!madeHere.has(f && f.fid)) throw new Error('Your login cannot do this. Please ask the advocate.');
+    }
+    vault.data[key] = value; logActivity('change', key); vault.save();
     if (key === 'team' && vault.syncMembers(value)) snapshotUsage();
     return true;
   },
@@ -253,10 +272,12 @@ const handlers = {
   async loginsNoticeSeen() { needOpen(); vault.clearLoginsNotice(); return true; },
   /* team logins (owner only, checked inside the vault too) */
   async membersList() { needOpen(); vault.needOwner(); return vault.members(); },
-  async memberAdd({ id, email, name, level, password }) { needOpen(); vault.addMember({ id, email, name, level, password }); snapshotUsage(); return true; },
-  async memberUpdate({ id, level, disabled }) { needOpen(); vault.updateMember(id, { level, disabled }); snapshotUsage(); return true; },
+  async memberAdd({ id, email, name, level, perms, password }) { needOpen(); vault.addMember({ id, email, name, level, perms, password }); snapshotUsage(); return true; },
+  async memberUpdate({ id, level, perms, disabled }) { needOpen(); vault.updateMember(id, { level, perms, disabled }); snapshotUsage(); return true; },
   async memberReset({ id, password }) { needOpen(); vault.resetMember(id, password); return true; },
   async memberRemove({ id }) { needOpen(); vault.removeMember(id); snapshotUsage(); return true; },
+  async memberPurge({ id }) { needOpen(); const n = vault.purgeMember(String(id || '')); vault.save(); snapshotUsage(); return n; },
+  async whatICanChange() { needOpen(); return ['clients', 'cases', 'hearings', 'events', 'documents', 'counters', 'invoices', 'payments', 'expenses', 'client_money', 'fixed_fees', 'stamp_rates', 'drafts', 'templates', 'library', 'law_items', 'law_settings', 'team', 'lists', 'practice'].filter(k => mayWrite(vault.who, k)); },
   async usagePage({ tab }) { needOpen(); try { usage.page(String(tab || '')); } catch {} return true; },
   async usageInfo() { needOpen(); vault.needOwner(); return usage ? usage.payload() : null; },
   async usageShare({ names }) { needOpen(); vault.needOwner(); usage.setShareNames(names !== false); snapshotUsage(); return true; },
@@ -269,14 +290,36 @@ const ctx = { needOpen, storeBuffer, readStored, tempPut, deleteStored, testFile
 for (const mod of ['./docsout', './dsc', './ai', './net', './backup', './update', './ecourts', './phone']) Object.assign(handlers, require(mod)(ctx));
 delete handlers.phoneStopNow;
 // the advocate's own settings: a team login cannot change them
-for (const name of ['releaseLicence', 'newRecoveryKit', 'saveKitPdf', 'setAutoLock', 'backupSet', 'backupChooseFolder', 'backupNow', 'restoreBackup', 'aiSet', 'dscSetProvider', 'dscChooseDriver', 'dscMakeDemo', 'dscSign']) {
+for (const name of ['releaseLicence', 'newRecoveryKit', 'saveKitPdf', 'setAutoLock', 'backupSet', 'backupChooseFolder', 'restoreBackup', 'aiSet', 'dscSetProvider', 'dscChooseDriver', 'dscMakeDemo']) {
   const inner = handlers[name]; if (!inner) continue;
   handlers[name] = async (args) => { if (vault && vault.isUnlocked() && !vault.isOwner()) throw new Error('Only the advocate who owns this Mitakshara can do this.'); return inner(args); };
 }
-// the AI helper sends text to an outside service with the advocate's own key: only the advocate and "Full access" logins may use it
-for (const name of ['aiRun']) {
+// tools a team login may use only when the advocate ticked them; each use is noted in the team's activity record
+const TOOL_PERM = { aiRun: 'ai', ecFetch: 'ecourts', ecOrder: 'ecourts', dscSign: 'dsc', backupNow: 'backup', phoneStart: 'phone', openFile: 'docs.open', exportFile: 'docs.open', addFiles: ['docs.edit', 'clients.edit', 'cases.edit'], deleteFile: 'docs.edit',
+  wordBlank: 'drafting', wordSave: 'drafting', wordPick: 'drafting', wordFields: 'drafting', wordText: 'drafting', wordFill: 'drafting', wordCopy: 'drafting', wordExport: 'drafting', wordPdf: 'drafting' };
+const TOOL_NAMES = { aiRun: 'Used the AI helper', ecFetch: 'Fetched a case from eCourts', ecOrder: 'Downloaded an eCourts order', dscSign: 'Signed a PDF with the digital signature', backupNow: 'Made a backup copy', phoneStart: 'Opened the phone view', exportFile: 'Saved a copy of a document', addFiles: 'Added documents', deleteFile: 'Deleted a document', wordExport: 'Exported a Word file', wordPdf: 'Made a PDF from a draft' };
+for (const [name, perm] of Object.entries(TOOL_PERM)) {
   const inner = handlers[name]; if (!inner) continue;
-  handlers[name] = async (args) => { if (vault && vault.isUnlocked() && !vault.isOwner() && vault.who.level !== 'full') throw new Error('The AI helper is not open to your login. Please ask the advocate.'); return inner(args); };
+  handlers[name] = async (args) => {
+    if (vault && vault.isUnlocked() && !vault.isOwner()) {
+      needOwnPassword();
+      // a file left behind when a client is removed by someone who may not delete documents is kept, not an error
+      if (name === 'deleteFile' && !has(vault.who, 'docs.edit')) return true;
+      if (!has(vault.who, ...[].concat(perm))) throw new Error('This is not open to your login. Please ask the advocate.');
+    }
+    const r = await inner(args); if (TOOL_NAMES[name]) { logActivity('tool', TOOL_NAMES[name]); try { vault.save(); } catch {} } return r;
+  };
+}
+/* the advocate's record of what each team login did: what was changed and which tools were used (no content) */
+function logActivity(kind, what) {
+  try {
+    if (!vault || !vault.isUnlocked() || !vault.who || vault.who.kind !== 'member') return;
+    const list = Array.isArray(vault.data.activity) ? vault.data.activity : (vault.data.activity = []);
+    const now = new Date().toISOString(), last = list[list.length - 1];
+    if (last && last.id === vault.who.id && last.kind === kind && last.what === what && Date.now() - Date.parse(last.at) < 10 * 60e3) { last.at = now; last.n = (last.n || 1) + 1; return; }
+    list.push({ at: now, id: vault.who.id, name: vault.who.name, kind, what });
+    if (list.length > 5000) list.splice(0, list.length - 5000);
+  } catch {}
 }
 // a team login with a temporary password gets nothing until it has chosen its own
 function needOwnPassword() { if (vault && vault.who && vault.who.kind === 'member' && vault.who.mustChange) throw new Error('Please choose your own password first.'); }

@@ -59,22 +59,66 @@ function normalizePhrase(p) {
 /* A signature over each login's settings, made with a key that only the open workspace has. */
 function membersSig(mk, members) {
   const k = crypto.createHmac('sha256', mk).update('mitakshara-members-v1').digest();
-  const body = JSON.stringify((members || []).map(x => [x.id, x.email, x.level, !!x.disabled, !!x.mustChange, x.salt, x.wrapped]));
+  const body = JSON.stringify((members || []).map(x => { const a = [x.id, x.email, x.level, !!x.disabled, !!x.mustChange, x.salt, x.wrapped]; if (x.perms) a.push(cleanPerms(x.perms).join(',')); if (x.removed) a.push('removed'); return a; }));
   return crypto.createHmac('sha256', k).update(body).digest();
 }
-/* What a team login may open. 'full': everything except the owner's own settings. 'practice': no Accounts.
-   'diary': Today, Clients, Cases, Diary and Calculators only. */
-const LEVELS = ['full', 'practice', 'diary'];
-const OWNER_WRITE = ['practice', 'research_sources', 'ai_sites', 'law_sources', 'team', 'lists'];
-// the advocate's keys and signing set-up: never given to a team login, whatever its level
-const SECRET = ['ai_settings', 'dsc_demo', 'dsc_settings', 'backup_settings'];
+/* What a team login may do: the advocate ticks each one. Changing something also needs seeing it. */
+const PERMS = ['clients.view', 'clients.edit', 'cases.view', 'cases.edit', 'diary.view', 'diary.edit', 'docs.open', 'docs.edit', 'drafting', 'library', 'calculators', 'team.view',
+  'accounts.view', 'accounts.edit', 'ai', 'ecourts', 'dsc', 'backup', 'phone'];
+const PRESETS = {
+  full: PERMS.filter(p => !['dsc', 'backup'].includes(p)),
+  practice: ['clients.view', 'clients.edit', 'cases.view', 'cases.edit', 'diary.view', 'diary.edit', 'docs.open', 'docs.edit', 'drafting', 'library', 'calculators', 'team.view', 'ecourts', 'phone'],
+  diary: ['clients.view', 'cases.view', 'cases.edit', 'diary.view', 'diary.edit', 'docs.open', 'calculators', 'phone'],
+};
+const LEVELS = Object.keys(PRESETS);
+/* the advocate's ticks, cleaned: only known ones, and "change" always brings "see" with it */
+function cleanPerms(list) {
+  const set = new Set((Array.isArray(list) ? list : []).filter(p => PERMS.includes(p)));
+  if (set.has('ecourts')) set.add('cases.edit');
+  for (const p of [...set]) if (p.endsWith('.edit')) set.add(p.replace('.edit', '.view'));
+  if (set.has('docs.edit')) set.add('docs.open');
+  return PERMS.filter(p => set.has(p));
+}
+const permsOf = x => cleanPerms(x.perms || PRESETS[x.level] || []);
+const presetOf = perms => { const k = Object.keys(PRESETS).find(n => PRESETS[n].length === perms.length && PRESETS[n].every(p => perms.includes(p))); return k || 'custom'; };
+// the advocate's keys and signing set-up, and the record of what the team did: never given to a team login
+const SECRET = ['ai_settings', 'dsc_demo', 'dsc_settings', 'backup_settings', 'activity'];
 // a team member's own personal and pay details, hidden from other logins
 const TEAM_PRIVATE = ['pay', 'pan', 'aadhaar_last4', 'dob', 'parent_name', 'emergency_name', 'emergency_mobile', 'note', 'addr', 'mobile2'];
-const ACCOUNTS = ['invoices', 'payments', 'expenses', 'client_money', 'fixed_fees'];
-const WRITING = ['drafts', 'templates', 'library', 'law_items'];
-/* For the main process: may this login read / change one data key? */
-function mayRead(who, key) { if (!who || who.kind === 'owner') return true; if (SECRET.includes(key)) return false; if (who.level === 'full') return true; if (ACCOUNTS.includes(key)) return false; if (who.level === 'diary' && WRITING.includes(key)) return false; return true; }
-function mayWrite(who, key) { if (!who || who.kind === 'owner') return true; if (OWNER_WRITE.includes(key)) return false; return mayRead(who, key); }
+const ACCOUNTS = ['invoices', 'payments', 'expenses', 'client_money'];
+const ANY_EDIT = ['clients.edit', 'cases.edit', 'diary.edit', 'docs.edit', 'accounts.edit'];
+const has = (who, ...ps) => ps.some(p => (who.perms || []).includes(p));
+/* For the main process: may this login read / change one data key? (keys not listed: read yes, change only the advocate) */
+function mayRead(who, key) {
+  if (!who || who.kind === 'owner') return true;
+  if (SECRET.includes(key)) return false;
+  if (key === 'clients') return has(who, 'clients.view', 'cases.view');
+  if (key === 'cases') return has(who, 'cases.view', 'clients.view', 'diary.view');
+  if (key === 'hearings') return has(who, 'diary.view', 'cases.view', 'accounts.view');
+  if (key === 'events') return has(who, 'diary.view');
+  if (key === 'documents') return has(who, 'docs.open', 'clients.view', 'cases.view', 'accounts.view');
+  if (ACCOUNTS.includes(key)) return has(who, 'accounts.view');
+  if (key === 'fixed_fees') return has(who, 'accounts.view', 'calculators');
+  if (key === 'stamp_rates') return has(who, 'calculators');
+  if (['drafts', 'templates'].includes(key)) return has(who, 'drafting');
+  if (['library', 'law_items', 'law_settings'].includes(key)) return has(who, 'library');
+  return true;
+}
+function mayWrite(who, key) {
+  if (!who || who.kind === 'owner') return true;
+  if (!mayRead(who, key)) return false;
+  if (key === 'clients') return has(who, 'clients.edit');
+  if (key === 'cases') return has(who, 'cases.edit');
+  if (key === 'hearings') return has(who, 'diary.edit', 'cases.edit', 'accounts.edit'); // a bill marks its hearings as billed
+  if (key === 'events') return has(who, 'diary.edit');
+  if (key === 'documents') return has(who, 'docs.edit', 'cases.edit', 'clients.edit', 'accounts.edit'); // without docs.edit only additions: see main.js
+  if (key === 'counters') return has(who, ...ANY_EDIT);
+  if (ACCOUNTS.includes(key) || key === 'fixed_fees') return has(who, 'accounts.edit');
+  if (key === 'stamp_rates') return has(who, 'calculators');
+  if (['drafts', 'templates'].includes(key)) return has(who, 'drafting');
+  if (['library', 'law_items', 'law_settings'].includes(key)) return has(who, 'library');
+  return false;
+}
 function passwordProblems(pw) {
   const p = [];
   if (!pw || pw.length < 10) p.push('at least 10 characters');
@@ -141,14 +185,15 @@ class Vault {
     try {
       if (email === m.email) this.mk = open(kdf(password, Buffer.from(m.pw.salt, 'base64')), Buffer.from(m.pw.wrapped, 'base64'), 'pw:' + m.email);
       else {
-        const x = (m.members || []).find(t => t.email === email && !t.disabled);
+        const x = (m.members || []).find(t => t.email === email && !t.disabled && !t.removed);
         if (!x) { kdf(password, crypto.randomBytes(16)); throw new Error('x'); } // same time taken as a real login, so emails cannot be found out
         const mk = open(kdf(password, Buffer.from(x.salt, 'base64')), Buffer.from(x.wrapped, 'base64'), 'mpw:' + x.email);
         // the list of logins is signed with the workspace key: a level or switch changed by hand in this file is refused
         if (!m.membersSig || !crypto.timingSafeEqual(Buffer.from(m.membersSig, 'base64'), membersSig(mk, m.members))) { mk.fill(0); throw new Error('TAMPERED'); }
         this.mk = mk;
-        x.lastUnlock = new Date().toISOString(); x.signins = [...(x.signins || []), x.lastUnlock].slice(-40);
-        who = { kind: 'member', id: x.id, email: x.email, name: x.name, level: x.level, mustChange: !!x.mustChange };
+        x.lastUnlock = new Date().toISOString(); x.signins = [...(x.signins || []), x.lastUnlock].slice(-500);
+        const perms = permsOf(x);
+        who = { kind: 'member', id: x.id, email: x.email, name: x.name, level: presetOf(perms), perms, mustChange: !!x.mustChange };
       }
     } catch (e) {
       if (e && e.message === 'TAMPERED') throw new Error('The team logins on this computer were changed outside Mitakshara. Please ask the advocate to sign in once.');
@@ -176,7 +221,7 @@ class Vault {
   /* ---- team logins: only the owner may add, change or remove them ---- */
   isOwner() { return !!this.mk && this.who && this.who.kind === 'owner'; }
   needOwner() { if (!this.isOwner()) throw new Error('Only the advocate who owns this Mitakshara can do this.'); }
-  members() { const m = this.meta(); return (m.members || []).map(x => ({ id: x.id, email: x.email, name: x.name, level: x.level, disabled: !!x.disabled, mustChange: !!x.mustChange, created: x.created, lastUnlock: x.lastUnlock || '', signins: (x.signins || []).slice() })); }
+  members() { const m = this.meta(); return (m.members || []).map(x => { const perms = permsOf(x); return { id: x.id, email: x.email, name: x.name, perms, level: presetOf(perms), disabled: !!x.disabled, removed: !!x.removed, removedAt: x.removedAt || '', mustChange: !!x.mustChange, created: x.created, lastUnlock: x.lastUnlock || '', signins: (x.signins || []).slice() }; }); }
   ownerSignins() { try { return (this.meta().ownerSignins || []).slice(); } catch { return []; } }
   signMembers(m) { m.membersSig = membersSig(this.mk, m.members || []).toString('base64'); }
   loginsNotice() { try { return this.meta().loginsNotice || ''; } catch { return ''; } }
@@ -185,36 +230,40 @@ class Vault {
   syncMembers(team) {
     if (!this.isOwner()) return;
     const m = this.meta(); let changed = false;
-    for (const x of m.members || []) { const t = (team || []).find(y => y.id === x.id); if (!x.disabled && (!t || t.deleted || t.active === false)) { x.disabled = true; changed = true; } }
+    for (const x of m.members || []) { const t = (team || []).find(y => y.id === x.id); if (!x.disabled && !x.removed && (!t || t.deleted || t.active === false)) { x.disabled = true; changed = true; } }
     if (changed) { this.signMembers(m); this.writeMeta(m); }
     return changed;
   }
-  addMember({ id, email, name, level, password }) {
+  addMember({ id, email, name, level, perms, password }) {
     this.needOwner();
     if (!(this.data.team || []).some(t => t.id === id && !t.deleted)) throw new Error('Choose a team member from the Team list.');
     const m = this.meta(); m.members = m.members || [];
     email = String(email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Please enter a valid email address for this login.');
-    if (email === m.email || m.members.some(x => x.email === email)) throw new Error('This email is already used for a login on this computer.');
+    if (email === m.email || m.members.some(x => x.email === email && !x.removed && x.id !== id)) throw new Error('This email is already used for a login on this computer.');
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(String(id)) || id === 'me') throw new Error('Choose a team member.');
-    if (m.members.some(x => x.id === id)) throw new Error('This team member already has a login.');
-    if (!LEVELS.includes(level)) throw new Error('Choose what this login may open.');
+    const old = m.members.find(x => x.id === id);
+    if (old && !old.removed) throw new Error('This team member already has a login.');
+    const ticks = cleanPerms(perms || PRESETS[level]);
+    if (!ticks.length) throw new Error('Tick at least one thing this login may do.');
     const probs = passwordProblems(password); if (probs.length) throw new Error('Password needs ' + probs.join(', ') + '.');
     const salt = crypto.randomBytes(16);
-    m.members.push({ id, email, name: String(name || '').trim().slice(0, 80), level, salt: salt.toString('base64'), wrapped: seal(kdf(password, salt), this.mk, 'mpw:' + email).toString('base64'), created: new Date().toISOString(), mustChange: true, disabled: false, signins: [] });
+    // a login made again for someone whose earlier login was removed keeps the earlier sign-in history
+    m.members = m.members.filter(x => x.id !== id);
+    m.members.push({ id, email, name: String(name || '').trim().slice(0, 80), perms: ticks, salt: salt.toString('base64'), wrapped: seal(kdf(password, salt), this.mk, 'mpw:' + email).toString('base64'), created: new Date().toISOString(), mustChange: true, disabled: false, signins: old ? (old.signins || []).slice(-500) : [] });
     this.signMembers(m); this.writeMeta(m);
   }
-  updateMember(id, { level, disabled, name }) {
+  updateMember(id, { level, perms, disabled, name }) {
     this.needOwner();
-    const m = this.meta(); const x = (m.members || []).find(t => t.id === id); if (!x) throw new Error('This login was not found.');
-    if (level !== undefined) { if (!LEVELS.includes(level)) throw new Error('Choose what this login may open.'); x.level = level; }
+    const m = this.meta(); const x = (m.members || []).find(t => t.id === id && !t.removed); if (!x) throw new Error('This login was not found.');
+    if (perms !== undefined || level !== undefined) { const t = cleanPerms(perms !== undefined ? perms : PRESETS[level]); if (!t.length) throw new Error('Tick at least one thing this login may do.'); x.perms = t; delete x.level; }
     if (disabled !== undefined) x.disabled = !!disabled;
     if (name !== undefined) x.name = String(name || '').trim().slice(0, 80);
     this.signMembers(m); this.writeMeta(m);
   }
   resetMember(id, password) {
     this.needOwner();
-    const m = this.meta(); const x = (m.members || []).find(t => t.id === id); if (!x) throw new Error('This login was not found.');
+    const m = this.meta(); const x = (m.members || []).find(t => t.id === id && !t.removed); if (!x) throw new Error('This login was not found.');
     const probs = passwordProblems(password); if (probs.length) throw new Error('Password needs ' + probs.join(', ') + '.');
     const salt = crypto.randomBytes(16);
     x.salt = salt.toString('base64'); x.wrapped = seal(kdf(password, salt), this.mk, 'mpw:' + x.email).toString('base64'); x.mustChange = true;
@@ -222,9 +271,20 @@ class Vault {
   }
   removeMember(id) {
     this.needOwner();
-    const m = this.meta(); const before = (m.members || []).length; m.members = (m.members || []).filter(t => t.id !== id);
-    if (m.members.length === before) throw new Error('This login was not found.');
+    // the login stops for good, but its sign-in history stays for the advocate's records
+    const m = this.meta(); const x = (m.members || []).find(t => t.id === id && !t.removed);
+    if (!x) throw new Error('This login was not found.');
+    x.removed = true; x.disabled = true; x.removedAt = new Date().toISOString(); x.salt = ''; x.wrapped = '';
     this.signMembers(m); this.writeMeta(m);
+  }
+  /* the advocate erases a former team member: their login record keeps no email, name or sign-in times */
+  purgeMember(id) {
+    this.needOwner();
+    const m = this.meta(); let n = 0;
+    for (const x of m.members || []) if (x.id === id) { Object.assign(x, { email: '', name: '', signins: [], lastUnlock: '', removed: true, disabled: true, salt: '', wrapped: '', erased: new Date().toISOString() }); n++; }
+    if (n) { this.signMembers(m); this.writeMeta(m); }
+    if (Array.isArray(this.data.activity)) for (const a of this.data.activity) if (a.id === id) a.name = 'Former team member';
+    return n;
   }
   /* a team member changes their own password (the first sign-in asks for it) */
   changeMemberPassword(oldPw, newPw) {
@@ -312,8 +372,10 @@ class Vault {
 /* What a team login is given for one key: tokens and colleagues' personal details taken out. */
 function forMember(who, key, value) {
   if (!who || who.kind === 'owner' || value == null) return value;
-  if (key === 'team' && Array.isArray(value)) return value.map(t => { const o = { ...t }; for (const k of TEAM_PRIVATE) delete o[k]; return o; });
+  if (key === 'team' && Array.isArray(value)) return value.map(t => {
+    if (!has(who, 'team.view')) return { id: t.id, name: t.name, first_name: t.first_name, last_name: t.last_name, role: t.role, active: t.active, deleted: t.deleted, duties: t.duties };
+    const o = { ...t }; for (const k of TEAM_PRIVATE) delete o[k]; if (t.deleted || t.active === false) { delete o.mobile; delete o.email; delete o.enrolment; } return o; });
   if (key === 'research_sources' && Array.isArray(value)) return value.map(s => ({ ...s, token: '', has_token: !!s.token }));
   return value;
 }
-module.exports = { Vault, normalizePhrase, newRecoveryPhrase, passwordProblems, mayRead, mayWrite, forMember, LEVELS };
+module.exports = { Vault, normalizePhrase, newRecoveryPhrase, passwordProblems, mayRead, mayWrite, forMember, LEVELS, PERMS, PRESETS, cleanPerms, has };
