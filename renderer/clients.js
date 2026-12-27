@@ -323,6 +323,7 @@ function clientForm(id, draft) {
     if (dup) warn.push(`A client with the same ${digits(dup.mobile) === digits(o.mobile) ? 'mobile number' : 'name'} already exists: <b>${esc(dup.name)}</b>.`);
     if (o.opposite_party) others.filter(x => norm(x.name) && (norm(x.name) === norm(o.opposite_party))).forEach(x => warn.push(`Possible conflict: the other side, <b>${esc(o.opposite_party)}</b>, is your existing client.`));
     others.filter(x => x.opposite_party && norm(x.opposite_party) === norm(o.name)).forEach(x => warn.push(`Possible conflict: <b>${esc(o.name)}</b> is the other side for your client <b>${esc(x.name)}</b>.`));
+    if (typeof conflictHits === 'function') conflictHits(o.name, { clientId: id }).forEach(t => warn.push(t));
     [A.a && A.a.check(), !o.same_addr && A.b && A.b.check()].filter(Boolean).forEach(t => warn.push(esc(t)));
     if (!o.consent) warn.push('The data protection consent box is not ticked.');
     if (warn.length && !save.confirmed) {

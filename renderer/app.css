@@ -370,3 +370,12 @@ span.flt.ev-late{cursor:default}
 .tour-tip{position:fixed;width:360px;max-width:calc(100vw - 24px);background:#fff;border-radius:12px;padding:14px 16px;box-shadow:0 16px 44px rgba(0,0,0,.3);border-top:4px solid var(--gold)}
 .tour-tip.center{left:50%!important;top:40%!important;transform:translate(-50%,-50%)}
 .tour-t{font-weight:700;color:var(--navy);font-size:15px}.tour-x{margin-top:6px;font-size:14px;line-height:1.5;color:var(--ink)}
+/* ---- v0.7: calculators, court work, phone view ---- */
+.g2c{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}@media (max-width:1100px){.g2c{grid-template-columns:1fr}}
+.feebig{display:flex;flex-direction:column;gap:2px;background:linear-gradient(135deg,#0F2A44,#18395A);color:#fff;border-radius:12px;padding:14px 18px}
+.feebig span{color:#B9C7D6;font-size:12.5px}.feebig b{font-size:28px;letter-spacing:.3px;color:#F3E9D6}.feebig.soon{background:linear-gradient(135deg,#8A6400,#B08D57)}.feebig.late{background:linear-gradient(135deg,#8E1B1B,#C62828)}
+td.r,.tbl td.r{text-align:right;white-space:nowrap}.c{text-align:center}
+ul.tight,ol.tight{margin:6px 0 0;padding-left:20px}ul.tight li,ol.tight li{margin:3px 0}
+.lmlist{width:100%;border:1px solid var(--line);border-radius:10px;padding:4px;font:inherit}.lmlist optgroup{color:var(--gold);font-style:normal}.lmlist option{color:var(--ink);padding:4px 6px}
+.pvqr{display:flex;justify-content:center}.pvqr svg{width:230px;height:230px;border:1px solid var(--line);border-radius:12px}
+textarea.hindi,.hindi{font-family:"Nirmala UI","Mangal","Kokila",sans-serif;font-size:15px}

@@ -60,6 +60,13 @@ function nextInvNo(docType, date) {
 const suggestMode = c => !c ? 'exempt' : ['Company', 'Partnership firm', 'LLP', 'Proprietorship', 'Government body'].includes(c.type) ? 'rcm' : 'exempt';
 
 /* ---------- invoice as printable HTML (3 designs) ---------- */
+/* UPI QR on bills: scan with any UPI app to pay the amount due */
+function upiQr(inv) {
+  const P = D.practice; if (!P.upi || typeof qrSvg !== 'function' || inv.doc_type === 'Proforma Invoice') return '';
+  let due = 0; try { due = invCalc(inv).due; } catch { due = 0; } if (!(due > 0)) return '';
+  const url = `upi://pay?pa=${encodeURIComponent(P.upi)}&pn=${encodeURIComponent(P.firm || P.advocate || '')}&am=${due.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Bill ' + (inv.no || ''))}`;
+  return `<div class="upiqr" style="margin-top:8px;display:flex;gap:10px;align-items:center"><div style="width:96px;height:96px">${qrSvg(url, 2).replace('<svg ', '<svg style="width:96px;height:96px" ')}</div><div style="font-size:11px">Scan with any UPI app<br>to pay ${'₹' + due.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div></div>`;
+}
 function invoiceHtml(inv) {
   if (/^Tabular/.test(inv.style || '')) return invoiceHtmlTabular(inv);
   const P = D.practice; const c = clientById(inv.client_id) || {}; const k = inv.case_id ? caseById(inv.case_id) : null; const T = invCalc(inv);
@@ -94,7 +101,7 @@ function invoiceHtml(inv) {
   ${inv.gst_mode === 'exempt' ? `<div class="note">${e(GST_MODES.exempt.note)}</div>` : ''}
   ${inv.doc_type === 'Proforma Invoice' ? '<div class="note">This is a proforma (estimate), not a demand for payment.</div>' : ''}
   ${inv.notes ? `<div class="note">${e(inv.notes).replace(/\n/g, '<br>')}</div>` : ''}
-  <div class="foot"><div>${P.bank_name || P.upi ? `<div class="lbl">Payment details</div>${P.bank_name ? `${e(P.bank_holder || P.firm || P.advocate || '')}<br>${e(P.bank_name)}${P.bank_acc ? ' · A/c ' + e(P.bank_acc) : ''}${P.bank_ifsc ? '<br>IFSC ' + e(P.bank_ifsc) : ''}` : ''}${P.upi ? '<br>UPI: ' + e(P.upi) : ''}` : ''}${P.terms ? `<div class="sub">${e(P.terms)}</div>` : ''}</div>
+  <div class="foot"><div>${P.bank_name || P.upi ? `<div class="lbl">Payment details</div>${P.bank_name ? `${e(P.bank_holder || P.firm || P.advocate || '')}<br>${e(P.bank_name)}${P.bank_acc ? ' · A/c ' + e(P.bank_acc) : ''}${P.bank_ifsc ? '<br>IFSC ' + e(P.bank_ifsc) : ''}` : ''}${P.upi ? '<br>UPI: ' + e(P.upi) : ''}${upiQr(inv)}` : ''}${P.terms ? `<div class="sub">${e(P.terms)}</div>` : ''}</div>
    <div class="sign">For ${e(P.firm || P.advocate || '')}<div class="line">${e(P.sign_name || P.advocate || 'Advocate')}</div></div></div>
   </body></html>`;
 }
@@ -136,7 +143,7 @@ function invoiceHtmlTabular(inv) {
   <tr><td colspan="4" class="small"><i>Rupees ${inWords(T.total)} only</i></td></tr>
   <tr class="y"><td colspan="2">GST Registration No. ${e(P.gstin || '')}</td><td colspan="2" class="small">${rcm ? 'N.A - GST on Legal Services is payable by the recipient of service on reverse charge basis.' : inv.gst_mode === 'exempt' ? 'Legal services to a non-business client are exempt from GST.' : fwd ? 'GST charged as above.' : ''}</td></tr>
   <tr class="y"><td colspan="4">Service Category:- Legal Services (SAC ${e(inv.sac || '998212')})<br>PAN - ${e(P.pan || '')}</td></tr>
-  <tr class="y"><td colspan="2"><b><u>DETAILS OF BANK ACCOUNT FOR REMITTANCE OF INVOICE</u></b><br>${e((P.bank_holder || firm).toUpperCase())}<br>A/c No. - ${e(P.bank_acc || '')}<br>${e(P.bank_name || '')}<br>IFSC - ${e(P.bank_ifsc || '')}${P.upi ? '<br>UPI - ' + e(P.upi) : ''}</td>
+  <tr class="y"><td colspan="2"><b><u>DETAILS OF BANK ACCOUNT FOR REMITTANCE OF INVOICE</u></b><br>${e((P.bank_holder || firm).toUpperCase())}<br>A/c No. - ${e(P.bank_acc || '')}<br>${e(P.bank_name || '')}<br>IFSC - ${e(P.bank_ifsc || '')}${P.upi ? '<br>UPI - ' + e(P.upi) : ''}${upiQr(inv)}</td>
    <td colspan="2" class="c"><b>For ${e(firm)}</b><div class="sign"></div><b>Authorised Signatory</b></td></tr>
   ${inv.notes ? `<tr><td colspan="4" class="small">${e(inv.notes).replace(/\n/g, '<br>')}</td></tr>` : ''}
   </table></body></html>`;
@@ -305,7 +312,8 @@ function invoiceForm(id, presetClient, presetCase) {
     el.querySelector('.l_desc').addEventListener('change', e => { if (/reimbursement/i.test(e.target.value)) el.querySelector('.l_kind').value = 'reimb'; calc(); });
     el.querySelector('.l_amt').addEventListener('input', e => { const v = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'); if (v !== e.target.value) e.target.value = v; calc(); });
     el.querySelector('.l_kind').onchange = calc; el.querySelector('.l_rm').onclick = () => { rows.splice(rows.indexOf(r), 1); el.remove(); calc(); };
-    r.read = () => ({ desc: el.querySelector('.l_desc').value.trim(), ref: el.querySelector('.l_ref').value.trim(), kind: el.querySelector('.l_kind').value, amount: el.querySelector('.l_amt').value }); };
+    r.read = () => ({ desc: el.querySelector('.l_desc').value.trim(), ref: el.querySelector('.l_ref').value.trim(), kind: el.querySelector('.l_kind').value, amount: el.querySelector('.l_amt').value, ...(l.hearing_id ? { hearing_id: l.hearing_id } : {}) }); };
+  window.__invAddLine = addLine;
   const collect = () => ({ ...inv, client_id: $('#i_client').value, case_id: $('#i_case').value, date: $('#i_date').value, due_date: $('#i_due').value, place_state: $('#i_place').value, style: $('#i_style').value, doc_type: $('#i_doctype').value, sac: $('#i_sac').value, notes: $('#i_notes').value.trim(), attention: $('#i_attn').value.trim(), lines: rows.map(r => r.read()).filter(l => l.desc || l.amount) });
   function calc() { const o = collect(); const t = invCalc({ ...o, id: '__' }); const P = D.practice;
     $('#i_tot').innerHTML = `<div class="row"><span>Fees</span><b>${money(t.fees)}</b></div>${t.reimb ? `<div class="row"><span>Reimbursements</span><b>${money(t.reimb)}</b></div>` : ''}
@@ -314,6 +322,7 @@ function invoiceForm(id, presetClient, presetCase) {
      <div class="row big"><span>Total</span><b>${money(t.total)}</b></div><div class="small muted">Rupees ${inWords(t.total)} only${!P.state ? ' · Add your state in Practice details for correct GST lines' : ''}</div>`; }
   (inv.lines.length ? inv.lines : [{}]).forEach(addLine);
   $('#i_addl').onclick = () => addLine({});
+  if (typeof appearanceButton === 'function') appearanceButton(addLine, () => ({ client: $('#i_client').value, case: $('#i_case').value }), () => rows.map(r => r.read()));
   fillCases(); if (inv.client_id && !id) $('#i_client').onchange(); else if (inv.gst_mode) setMode(inv.gst_mode); calc();
   $('#if_back').onclick = () => { S.av = { tab: S.av.tab || 'Invoices' }; PAGES.Accounts(); };
   const validate = o => { const e = []; if (!o.client_id) e.push('Choose the client.'); if (!o.gst_mode) e.push('Choose the GST treatment.'); if (!o.date) e.push('Enter the bill date.');
@@ -325,7 +334,8 @@ function invoiceForm(id, presetClient, presetCase) {
     const now = new Date().toISOString();
     const cl = clientById(o.client_id); if (cl) { cl.bill_style = $('#i_keepstyle').checked ? o.style : (cl.bill_style === o.style ? '' : cl.bill_style || ''); if (o.attention) cl.bill_attention = o.attention; await saveD('clients'); }
     if (!id) { o.id = uid(); o.no = nextInvNo(o.doc_type, o.date); o.status = 'Issued'; o.created = now; D.invoices.push(o); } else { o.updated = now; D.invoices[D.invoices.findIndex(i => i.id === id)] = o; }
-    await saveD('invoices', 'counters'); toast(`Bill ${o.no} saved.`); invoiceView(o.id);
+    const hs = new Set(o.lines.map(l => l.hearing_id).filter(Boolean)); (D.hearings || []).forEach(h => { if (hs.has(h.id)) h.billed = o.id; else if (h.billed === o.id) delete h.billed; });
+    await saveD('invoices', 'counters', 'hearings'); toast(`Bill ${o.no} saved.`); invoiceView(o.id);
   };
   $('#page').addEventListener('input', () => { if ($('#if_err')) $('#if_err').textContent = ''; });
 }

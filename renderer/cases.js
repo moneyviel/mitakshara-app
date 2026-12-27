@@ -196,6 +196,8 @@ function caseForm(id, presetClient) {
     if (!o.title) { const c = clientById(o.client_id); o.title = o.opposite_party ? `${c.name} vs ${o.opposite_party}` : c.name; }
     const dup = o.case_no && D.cases.find(x => x.id !== id && x.case_no === o.case_no && x.case_year === o.case_year && (x.court_name || '') === (o.court_name || ''));
     if (dup && !save.ok) { const m = modal(`<h2>Same case number already saved</h2><div class="warnbox">${esc(dup.code)} · ${esc(caseTitle(dup))} has case number ${esc(o.case_no)}/${esc(o.case_year || '')} in the same court.</div><div class="flex end mt14"><button class="btn ghost" data-x>Go back</button><button class="btn" id="dk_go">Save anyway</button></div>`); m.querySelector('#dk_go').onclick = () => { m.close(); save.ok = true; save(); }; return; }
+    if (!save.conf && typeof caseConflicts === 'function') { const hits = caseConflicts(o, id); if (hits.length) { const m = modal(`<h2>Possible conflict of interest</h2>${hits.map(t => `<div class="warnbox mt8">${t}</div>`).join('')}<div class="small muted mt8">Please check before taking up this matter.</div><div class="flex end mt14"><button class="btn ghost" data-x>Go back</button><button class="btn" id="cf_go">Save anyway</button></div>`); m.querySelector('#cf_go').onclick = () => { m.close(); save.conf = true; save.ok = true; save(); }; return; } }
+    save.conf = false;
     save.ok = false;
     const now = new Date().toISOString();
     if (!id) {
@@ -339,7 +341,8 @@ function recordHearing(hid) {
     if (st.step === 2) html += `<div class="grid g2"><div><label>What happened? *</label><select id="rw_out">${opts(L('hearing_outcomes'), st.outcome, 'Select')}</select></div>
       <div class="${isAdjourned(st.outcome) ? '' : 'hidden'}" id="rw_adjw"><label>Why adjourned? *</label><select id="rw_adj">${opts(L('adjourn_reasons'), st.adj_reason, 'Select')}</select></div>
       <div><label>Stage of the case now</label><select id="rw_stage">${opts(L('case_stages'), st.stage_after)}</select></div></div>
-      <label>Short note of the order / proceedings</label><textarea id="rw_note" rows="3" placeholder="e.g. Reply filed, arguments heard in part">${esc(st.note)}</textarea>`;
+      <div class="flex between mt8"><label class="nomb">Short note of the order / proceedings</label><span class="flex"><button type="button" class="btn ghost sm" id="rw_mic" title="Speak instead of typing">🎙 Speak</button><button type="button" class="btn ghost sm" id="rw_parse" title="Read the next date and purpose from the note">Fill from note</button></span></div><textarea id="rw_note" rows="3" placeholder="e.g. Reply filed, arguments heard in part. Next date 15 January 2027 for evidence.">${esc(st.note)}</textarea><div class="small muted hidden" id="rw_michelp">Click in the box, then press <b>Windows + H</b> (on Mac press <b>Fn</b> twice) and speak in Hindi or English. Then press <b>Fill from note</b> to pick up the next date.</div>
+      <div class="grid g2 mt8"><div><label>Fee for this appearance (₹) <span class="small muted">optional, for billing</span></label><input id="rw_fee" inputmode="decimal" value="${esc(st.fee || '')}" placeholder="e.g. 2500"></div></div>`;
     if (st.step === 3) html += `<div class="small muted">Add the order sheet or any paper from this date. Mark it Pending if the copy is not received yet.</div><div id="rw_docs" class="mt8"></div>
       <div class="flex between"><button type="button" class="btn ghost sm" id="rw_dadd">+ Add document</button><label class="check"><input type="checkbox" id="rw_nodocs" ${st.noDocs ? 'checked' : ''}> No documents from this hearing</label></div>`;
     if (st.step === 4 && !isFinalOutcome(st.outcome)) html += `<div class="grid g2"><div><label>Next date *</label><input id="rw_nd" type="date" min="${addDays(h.date, 1)}" value="${esc(st.next_date)}"></div><div><label>Purpose</label><select id="rw_np">${opts(L('hearing_purposes'), st.next_purpose, 'Select')}</select></div>
@@ -355,7 +358,7 @@ function recordHearing(hid) {
   };
   const err = t => { m.querySelector('#rw_err').textContent = t; return false; };
   const read = () => {
-    if (st.step === 2) { st.outcome = $('#rw_out').value; st.adj_reason = isAdjourned(st.outcome) ? $('#rw_adj').value : ''; st.stage_after = $('#rw_stage').value; st.note = $('#rw_note').value.trim(); }
+    if (st.step === 2) { st.fee = ($('#rw_fee').value || '').replace(/[^\d.]/g, ''); st.outcome = $('#rw_out').value; st.adj_reason = isAdjourned(st.outcome) ? $('#rw_adj').value : ''; st.stage_after = $('#rw_stage').value; st.note = $('#rw_note').value.trim(); }
     if (st.step === 3) { st.noDocs = $('#rw_nodocs').checked; st.docs.forEach(r => Object.assign(r, r.read())); }
     if (st.step === 4 && !isFinalOutcome(st.outcome)) { st.next_date = $('#rw_nd').value; st.next_purpose = $('#rw_np').value; st.next_assigned = $('#rw_na').value; st.noNext = $('#rw_nonext').checked; }
     if (st.step === 4 && isFinalOutcome(st.outcome)) { st.result = $('#rw_res').value; st.result_date = $('#rw_rd').value; st.appeal = $('#rw_ap').value; }
@@ -390,7 +393,12 @@ function recordHearing(hid) {
     m.querySelector('#rw_next').onclick = async () => { read(); if (!valid()) return; if (st.step < 4) { st.step++; draw(); } else await finish(); };
     if (st.step === 1) { m.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const id = b.dataset.m; st.attended = st.attended.includes(id) ? st.attended.filter(x => x !== id) : [...st.attended, id]; st.none = false; draw(); });
       m.querySelector('#rw_none').onchange = e => { st.none = e.target.checked; if (st.none) st.attended = []; draw(); }; }
-    if (st.step === 2) m.querySelector('#rw_out').onchange = e => m.querySelector('#rw_adjw').classList.toggle('hidden', !isAdjourned(e.target.value));
+    if (st.step === 2) { m.querySelector('#rw_out').onchange = e => m.querySelector('#rw_adjw').classList.toggle('hidden', !isAdjourned(e.target.value));
+      m.querySelector('#rw_mic').onclick = () => { m.querySelector('#rw_michelp').classList.remove('hidden'); m.querySelector('#rw_note').focus(); };
+      m.querySelector('#rw_parse').onclick = () => { const p = typeof parseSpokenOutcome === 'function' ? parseSpokenOutcome(m.querySelector('#rw_note').value, h.date) : {};
+        const got = []; if (p.outcome && L('hearing_outcomes').includes(p.outcome)) { m.querySelector('#rw_out').value = p.outcome; m.querySelector('#rw_adjw').classList.toggle('hidden', !isAdjourned(p.outcome)); got.push(p.outcome); }
+        if (p.next_date) { st.next_date = p.next_date; got.push('next date ' + fdd(p.next_date)); } if (p.purpose && L('hearing_purposes').includes(p.purpose)) { st.next_purpose = p.purpose; got.push('purpose ' + p.purpose); }
+        toast(got.length ? 'Picked up: ' + got.join(', ') + '. Please check.' : 'No date or outcome found in the note. Say e.g. "next date 15 January for evidence".'); }; }
     if (st.step === 3) {
       if (!st.docs.length && !st.noDocs) st.docs.push(docRow({ name: `Order sheet dated ${fd(h.date)}` }));
       st.docs.forEach(r => m.querySelector('#rw_docs').appendChild(r.el));
@@ -401,6 +409,7 @@ function recordHearing(hid) {
   };
   const finish = async () => {
     const now = new Date().toISOString();
+    if (+st.fee > 0) h.fee = +st.fee; else delete h.fee;
     Object.assign(h, { done: true, attended: st.none ? [] : st.attended, no_appearance: st.none, outcome: st.outcome, adj_reason: st.adj_reason, stage_after: st.stage_after, note: st.note, recorded_at: now });
     cs.stage = st.stage_after; cs.updated = now;
     for (const d of st.docs.filter(x => x.name)) D.documents.push({ id: uid(), client_id: cs.client_id, case_id: cs.id, hearing_id: h.id, group: d.group, name: d.name, date: h.date, status: d.status, note: '', files: d.files, created: now });

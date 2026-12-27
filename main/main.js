@@ -111,7 +111,7 @@ function menu() {
 }
 
 function lockNow(reason) {
-  wipeTemp();
+  wipeTemp(); try { if (typeof handlers !== 'undefined' && handlers.phoneStop) handlers.phoneStop(); } catch {}
   if (vault && vault.isUnlocked()) { vault.lock(); if (win) win.webContents.send('locked', reason); }
 }
 function startIdleWatch() {
@@ -245,7 +245,8 @@ function needOpen() { if (!vault.isUnlocked()) throw new Error('Mitakshara is lo
 
 const deleteStored = fid => { if (/^[0-9a-f-]{36}$/.test(fid || '')) fs.rmSync(path.join(docsDir(), fid + '.enc'), { force: true }); };
 const ctx = { needOpen, storeBuffer, readStored, tempPut, deleteStored, testFiles: () => (DEV && process.env.MITAKSHARA_TEST_FILES ? process.env.MITAKSHARA_TEST_FILES.split(',') : []), win: () => win, vault: () => vault, licence: () => licence, DEV, testOut: () => (DEV && process.env.MITAKSHARA_TEST_OUT) || '', version: VERSION };
-for (const mod of ['./docsout', './dsc', './ai', './net', './backup', './update', './ecourts']) Object.assign(handlers, require(mod)(ctx));
+for (const mod of ['./docsout', './dsc', './ai', './net', './backup', './update', './ecourts', './phone']) Object.assign(handlers, require(mod)(ctx));
+delete handlers.phoneStopNow;
 setInterval(() => { handlers.backupAutoTick().catch(() => {}); }, 30 * 60000);
 
 ipcMain.handle('mk', async (e, name, args) => {
