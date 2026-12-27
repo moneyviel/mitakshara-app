@@ -5,10 +5,11 @@
 const shell = { openExternal: u => require('electron').shell.openExternal(u) };
 const crypto = require('crypto');
 const UA = 'Mitakshara/1.0 (law practice desktop app)';
-const okUrl = u => { try { const x = new URL(u); return x.protocol === 'https:' || (process.env.MITAKSHARA_DEV === '1' && x.origin === 'http://127.0.0.1:8788'); } catch { return false; } };
+const okUrl = u => { try { const x = new URL(u); return x.protocol === 'https:' || (!require('electron').app.isPackaged && process.env.MITAKSHARA_DEV === '1' && x.origin === 'http://127.0.0.1:8788'); } catch { return false; } };
 async function get(url, opts = {}) {
   if (!okUrl(url)) throw new Error('Only secure (https) addresses are allowed.');
   const r = await fetch(url, { ...opts, headers: { 'user-agent': UA, ...(opts.headers || {}) }, signal: AbortSignal.timeout(opts.timeout || 30000), redirect: 'follow' });
+  if (r.url && !okUrl(r.url)) throw new Error('Only secure (https) addresses are allowed.');
   return r;
 }
 const decode = s => String(s).replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/\s+/g, ' ').trim();

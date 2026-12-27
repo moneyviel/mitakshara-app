@@ -12,7 +12,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 
-const SERVER = (process.env.MITAKSHARA_DEV === '1' && process.env.MITAKSHARA_LICENCE_URL) || 'https://fyvplhtpsxpxvvsilzqq.supabase.co/functions/v1/mitakshara-licence';
+const isPackaged0 = (() => { try { return require('electron').app.isPackaged; } catch { return true; } })();
+const SERVER = (!isPackaged0 && process.env.MITAKSHARA_DEV === '1' && process.env.MITAKSHARA_LICENCE_URL) || 'https://fyvplhtpsxpxvvsilzqq.supabase.co/functions/v1/mitakshara-licence';
 const REAL_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAZEKWWjkd4gpRrKYTs7Ra6fkc6ahWrSFbge4glTDR3lc=
 -----END PUBLIC KEY-----`;
@@ -94,10 +95,11 @@ class Licence {
     const hw = await this.hwHash();
     if (cert.inst !== base.installationId || cert.hw !== hw) return { ...base, reason: 'other-computer' };
     const now = Date.now();
-    if (rec.maxSeen && now < rec.maxSeen - 36 * 3600e3) return { ...base, reason: 'clock', email: cert.email };
+    if ((rec.maxSeen && now < rec.maxSeen - 36 * 3600e3) || now < Date.parse(cert.iat) - 36 * 3600e3) return { ...base, reason: 'clock', email: cert.email };
     if (now > Date.parse(cert.exp)) return { ...base, reason: 'expired', email: cert.email };
     if (!rec.maxSeen || now > rec.maxSeen) { rec.maxSeen = now; this.write(rec); }
-    return { ...base, valid: true, email: cert.email, plan: cert.plan, hint: cert.hint, licenceId: cert.lic, checkedAt: cert.iat, offlineUntil: cert.exp, needsRefresh: now - Date.parse(cert.iat) > REFRESH_AFTER_DAYS * 864e5 };
+    const updateRequired = require('./required').needed(this.dir, this.version, cert.min, cert.iat);
+    return { ...base, valid: true, updateRequired, email: cert.email, plan: cert.plan, hint: cert.hint, licenceId: cert.lic, checkedAt: cert.iat, offlineUntil: cert.exp, needsRefresh: now - Date.parse(cert.iat) > REFRESH_AFTER_DAYS * 864e5 };
   }
   write(rec) { const t = this.licPath + '.tmp'; fs.writeFileSync(t, JSON.stringify(rec), { mode: 0o600 }); fs.renameSync(t, this.licPath); }
 

@@ -38,7 +38,7 @@ function idBox(id) {
 function wireCopy() { $$('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Copied.'); } catch { toast('Could not copy. Please select and copy the text.'); } }); }
 /* the Mitakshara mark, "The Margin": lines of text with a brass rule and notes beside them */
 const MARK_SVG = '<svg class="mkmark" viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="28" fill="#F7F5F0"/><rect x="24" y="33" width="46" height="7" rx="3.5" fill="#0F2A44"/><rect x="24" y="49" width="46" height="7" rx="3.5" fill="#0F2A44"/><rect x="24" y="65" width="46" height="7" rx="3.5" fill="#0F2A44"/><rect x="24" y="81" width="30" height="7" rx="3.5" fill="#0F2A44"/><rect x="80" y="28" width="5" height="64" rx="2.5" fill="#B08D57"/><circle cx="95" cy="44" r="4.5" fill="#B08D57"/><circle cx="95" cy="72" r="4.5" fill="#B08D57"/></svg>';
-const BRAND = (title, text, list) => `<div class="brand"><div class="logo"><div class="mark">${MARK_SVG}</div>Mitakshara</div>
+const BRAND = (title, text, list) => `<div class="brand"><div class="logo"><div class="mark">${MARK_SVG}</div><span>Mitakshara<span class="byzv">by ZyroViel</span></span></div>
   <div><h2>${title}</h2><p>${text}</p>${list ? `<ul>${list.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}</div>
   <div class="small">Your data stays on this computer, encrypted.</div></div>`;
 
@@ -198,7 +198,7 @@ const STAGES = [
 ];
 function shellView() {
   const p = S.status.vault.profile;
-  root().innerHTML = `<div class="shell"><aside class="side"><div class="logo"><div class="mark">${MARK_SVG}</div>Mitakshara</div>
+  root().innerHTML = `<div class="shell"><aside class="side"><div class="logo"><div class="mark">${MARK_SVG}</div><span>Mitakshara<span class="byzv">by ZyroViel</span></span></div>
     <nav class="nav">${TABS.map(([t, i]) => `<button data-tab="${t}" class="${S.tab === t ? 'on' : ''}"><span class="ic">${i}</span>${t}</button>`).join('')}</nav>
     <div class="sidefoot">Signed in as<br><b class="sidename">${esc(p?.name || '')}</b><br><button class="btn ghost sm" id="lockbtn">Lock (Ctrl/Cmd+L)</button></div></aside>
     <main class="main" id="page"></main></div>`;
@@ -246,7 +246,7 @@ PAGES.Settings = async () => {
      <div class="row"><span class="muted">Works offline until</span><span>${fd(L.offlineUntil)}</span></div>
      ${idBox(L.installationId)}
      <div class="flex mt14"><button class="btn ghost sm" id="set_chk">Check licence now</button><span class="grow"></span><button class="btn ghost sm" id="set_move">Move licence to another computer</button></div></div>
-    <div class="card"><h2>About</h2><div class="row"><span class="muted">Version</span><span>${esc(st.version)}</span></div><div class="row"><span class="muted">Your name</span><span>${esc(st.vault.profile?.name)}</span></div><div class="row"><span class="muted">Sign-in email</span><span>${esc(st.vault.profile?.email)}</span></div><div class="row"><span class="muted">Workspace created</span><span>${fd(st.vault.profile?.created)}</span></div></div>
+    <div class="card"><h2>About</h2><div class="row"><span class="muted">Version</span><span>${esc(st.version)}</span></div><div class="row"><span class="muted">Made by</span><span>Mitakshara by ZyroViel</span></div><div class="small muted mt8">© 2026 ZyroViel. All rights reserved. Mitakshara is licensed, not sold, for use on one activated computer. Copying, reverse engineering, changing or sharing the app is not allowed.</div><div class="row"><span class="muted">Your name</span><span>${esc(st.vault.profile?.name)}</span></div><div class="row"><span class="muted">Sign-in email</span><span>${esc(st.vault.profile?.email)}</span></div><div class="row"><span class="muted">Workspace created</span><span>${fd(st.vault.profile?.created)}</span></div></div>
    </div>`);
   wireCopy();
   $('#set_lock').onchange = async e => { await call('setAutoLock', { minutes: +e.target.value }); S.status = await call('status'); toast('Auto-lock set to ' + e.target.value + ' minutes.'); };

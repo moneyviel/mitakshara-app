@@ -1,7 +1,7 @@
 {
   "name": "mitakshara",
   "productName": "Mitakshara",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "description": "Mitakshara: private, offline-first law chamber workspace",
   "author": "MoneyViel",
   "license": "UNLICENSED",
@@ -14,12 +14,13 @@
   },
   "devDependencies": {
     "electron": "38.2.0",
-    "electron-builder": "26.0.12"
+    "electron-builder": "26.0.12",
+    "javascript-obfuscator": "^4.2.2"
   },
   "build": {
     "appId": "com.moneyviel.mitakshara",
     "productName": "Mitakshara",
-    "copyright": "Copyright © 2026 MoneyViel",
+    "copyright": "Copyright © 2026 ZyroViel. All rights reserved.",
     "files": [
       "main/**",
       "renderer/**",

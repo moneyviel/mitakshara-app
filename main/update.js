@@ -23,8 +23,11 @@ module.exports = function (c) {
       const msg = `mitakshara|${j.version}|${plat}|${arch}|${j.file}|${j.sha256}|${j.size}`;
       const pub = crypto.createPublicKey({ key: Buffer.from(RELEASE_PUBLIC_KEY, 'base64'), format: 'der', type: 'spki' });
       if (!j.sig || !crypto.verify(null, Buffer.from(msg), pub, Buffer.from(j.sig, 'base64'))) return { ok: false, error: 'The update information could not be verified, so it was ignored.' };
-      if (!newer(j.version, c.version)) return { ok: true, upToDate: true, version: c.version };
-      found = j; return { ok: true, upToDate: false, version: j.version, notes: j.notes, size: j.size };
+      let required = null;
+      if (j.min && j.minsig && j.minseq && c.licenceDir) { try { const R = require('./required'); if (R.save(c.licenceDir(), j.min, Number(j.minseq), j.minsig)) { const st = await c.licence().status(); required = st.updateRequired || null; } } catch {} }
+      if (required && c.lockForUpdate) c.lockForUpdate();
+      if (!newer(j.version, c.version)) return { ok: true, upToDate: true, version: c.version, required };
+      found = j; return { ok: true, upToDate: false, version: j.version, notes: j.notes, size: j.size, required };
     },
     async updateDownload() {
       if (!found) throw new Error('Check for updates first.');

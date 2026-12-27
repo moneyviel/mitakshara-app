@@ -10,11 +10,19 @@ const H = { "Content-Type": "application/json", "Cache-Control": "no-store", "Ac
 const reply = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: H });
 let keyPem: string | null = null;
 
+// Compulsory updates: copies older than min_version must update (it travels inside the signed certificate)
+const newerV = (a: string, b: string) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) > (y[i] || 0)) return true; if ((x[i] || 0) < (y[i] || 0)) return false; } return false; };
+let minCache: { v: string; at: number } | null = null;
+async function minVersion() {
+  if (minCache && Date.now() - minCache.at < 60e3) return minCache.v;
+  const v = String((await sql`select v from mitakshara.lic_config where k = 'min_version'`)[0]?.v || "0.0.0");
+  minCache = { v: /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v) ? v : "0.0.0", at: Date.now() }; return minCache.v;
+}
 async function certify(info: Record<string, unknown>, inst: string, hw: string) {
   if (!keyPem) keyPem = (await sql`select v from mitakshara.lic_config where k = 'signing_key'`)[0].v;
   const now = Date.now();
   const cert = { v: 1, app: "Mitakshara", lic: info.licence_id, email: info.email, plan: info.plan, hint: info.hint,
-    inst, hw, iat: new Date(now).toISOString(), exp: new Date(now + 60 * 864e5).toISOString() };
+    inst, hw, iat: new Date(now).toISOString(), exp: new Date(now + 60 * 864e5).toISOString(), min: await minVersion() };
   const payload = JSON.stringify(cert);
   const sig = sign(null, new TextEncoder().encode(payload), createPrivateKey(keyPem!)).toString("base64");
   return { ok: true, payload, sig };
@@ -129,10 +137,15 @@ Deno.serve(async (req) => {
     const inst = s(b.installation_id, 64), hw = s(b.hw_hash, 128), ver = s(b.app_version, 32), plat = s(b.platform, 32);
     if (!/^MTI-[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/.test(inst) || !/^[a-f0-9]{64}$/.test(hw)) return reply({ ok: false, error: "This installation is not valid." }, 400);
     if (b.action === "activate") {
+      const mv = await minVersion();
+      if (!/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ver) || newerV(mv, ver)) return reply({ ok: false, code: "UPDATE_REQUIRED", error: "This copy of Mitakshara is out of date. Please download the latest version from the link you were sent, install it, and activate again." });
       const r = (await sql`select mitakshara.lic_activate(${s(b.key, 120)}, ${s(b.email, 200)}, ${inst}, ${hw}, ${plat}, ${ver}, ${ip}) as r`)[0].r;
       return reply(r.ok ? await certify(r, inst, hw) : r);
     }
     if (b.action === "refresh") {
+      // versions before 0.8.5 do not understand the minimum inside the certificate: once they are too old they get no new one
+      const mv = await minVersion();
+      if (newerV(mv, ver) && newerV("0.8.5", ver)) return reply({ ok: false, code: "UPDATE_REQUIRED", error: "Please update Mitakshara to the latest version." });
       const r = (await sql`select mitakshara.lic_refresh(${s(b.licence_id, 40)}::uuid, ${inst}, ${hw}, ${ver}) as r`)[0].r;
       return reply(r.ok ? await certify(r, inst, hw) : r);
     }

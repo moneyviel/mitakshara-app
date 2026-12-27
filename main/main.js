@@ -73,8 +73,10 @@ function viewBuf(fid) {
 }
 const serveFile = viewproto.makeHandler({ isOpen: () => !!(vault && vault.isUnlocked()), getBuffer: viewBuf });
 
-const DEV = process.env.MITAKSHARA_DEV === '1';
-if (process.env.MITAKSHARA_DATA) app.setPath('userData', process.env.MITAKSHARA_DATA);
+const DEV = !app.isPackaged && process.env.MITAKSHARA_DEV === '1'; // test switches work only from source, never in the installed app
+// Anti-tamper: the installed app refuses to start with debugging or code-injection switches
+if (app.isPackaged && (['remote-debugging-port', 'remote-debugging-pipe', 'inspect', 'inspect-brk', 'js-flags', 'remote-allow-origins', 'no-sandbox', 'renderer-cmd-prefix', 'gpu-launcher', 'utility-cmd-prefix', 'disable-web-security'].some(k => app.commandLine.hasSwitch(k)) || process.argv.some(a => /^--(inspect|remote-debug|js-flags|require|preload)/i.test(a)))) { app.exit(1); }
+if (DEV && process.env.MITAKSHARA_DATA) app.setPath('userData', process.env.MITAKSHARA_DATA);
 if (!(DEV && process.env.MK_TEST_NO_SANDBOX)) app.enableSandbox(); // tests on Linux build boxes run as root
 app.commandLine.appendSwitch('lang', 'en-IN'); // Indian date format (dd/mm/yyyy) in date fields
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -282,11 +284,11 @@ const handlers = {
   async usageInfo() { needOpen(); vault.needOwner(); return usage ? usage.payload() : null; },
   async usageShare({ names }) { needOpen(); vault.needOwner(); usage.setShareNames(names !== false); snapshotUsage(); return true; },
 };
-async function needLicence() { const s = await licence.status(); if (!s.valid) throw new Error('Please activate Mitakshara first.'); }
+async function needLicence() { const s = await licence.status(); if (!s.valid) throw new Error('Please activate Mitakshara first.'); if (s.updateRequired) throw new Error('Please install the new version of Mitakshara (' + s.updateRequired + ') first. This update is required.'); }
 function needOpen() { if (!vault.isUnlocked()) throw new Error('Mitakshara is locked. Please sign in again.'); }
 
 const deleteStored = fid => { if (/^[0-9a-f-]{36}$/.test(fid || '')) fs.rmSync(path.join(docsDir(), fid + '.enc'), { force: true }); };
-const ctx = { needOpen, storeBuffer, readStored, tempPut, deleteStored, testFiles: () => (DEV && process.env.MITAKSHARA_TEST_FILES ? process.env.MITAKSHARA_TEST_FILES.split(',') : []), win: () => win, vault: () => vault, licence: () => licence, DEV, testOut: () => (DEV && process.env.MITAKSHARA_TEST_OUT) || '', version: VERSION };
+const ctx = { licenceDir: () => licence.dir, lockForUpdate: () => lockNow('update'), needOpen, storeBuffer, readStored, tempPut, deleteStored, testFiles: () => (DEV && process.env.MITAKSHARA_TEST_FILES ? process.env.MITAKSHARA_TEST_FILES.split(',') : []), win: () => win, vault: () => vault, licence: () => licence, DEV, testOut: () => (DEV && process.env.MITAKSHARA_TEST_OUT) || '', version: VERSION };
 for (const mod of ['./docsout', './dsc', './ai', './net', './backup', './update', './ecourts', './phone']) Object.assign(handlers, require(mod)(ctx));
 delete handlers.phoneStopNow;
 // the advocate's own settings: a team login cannot change them
@@ -357,7 +359,7 @@ app.whenReady().then(() => {
   powerMonitor.on('lock-screen', () => lockNow('screen'));
   powerMonitor.on('suspend', () => lockNow('sleep'));
   // quiet licence check when online
-  setTimeout(async () => { try { const s = await licence.status(); if (s.valid && s.needsRefresh) { const r = await licence.refresh(); if (r.ended && win) win.webContents.send('licence-ended', r.ended); } } catch {} }, 5000);
+  setTimeout(async () => { try { const s = await licence.status(); if (s.valid && s.needsRefresh) { const r = await licence.refresh(); if (r.ended && win) win.webContents.send('licence-ended', r.ended); if (r.updateRequired) lockNow('update'); } } catch {} }, 5000);
 });
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.on('window-all-closed', () => { wipeTemp(); if (vault) vault.lock(); app.quit(); });
