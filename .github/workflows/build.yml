@@ -61,6 +61,29 @@ jobs:
           if (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) { "Mitakshara started and is running" } else { "Mitakshara did not stay running"; exit 1 }
           Get-Content "$env:MITAKSHARA_DATA\licence\installation.json"
           Stop-Process -Id $p.Id -Force
+      - name: Update test on Windows (installs, then Mitakshara opens again by itself)
+        shell: pwsh
+        run: |
+          $env:MITAKSHARA_DATA = "$env:RUNNER_TEMP\mk-data"
+          $setup = (Resolve-Path "dist\Mitakshara-Setup-*.exe").Path
+          Start-Process -FilePath $setup -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Mitakshara\Mitakshara.exe"
+          if (!(Test-Path $exe)) { "Installed app not found at $exe"; exit 1 }
+          function WaitNew($old, $secs) { for ($i = 0; $i -lt $secs; $i++) { Start-Sleep 1; $n = Get-Process Mitakshara -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old -and $_.Path -eq $exe }; if ($n) { return $n[0] } }; return $null }
+          # 1) the new way (v0.6.1+): helper waits for the app to close, installs, reopens
+          $app = Start-Process -FilePath $exe -PassThru; Start-Sleep 12
+          $cmd = "$env:RUNNER_TEMP\mk-update.cmd"
+          node -e "const r=require('./main/relaunch.js');require('fs').writeFileSync(process.argv[1], r.windowsScript({pid:+process.argv[2],installer:process.argv[3],exe:process.argv[4],version:'9.9.9'}))" $cmd $app.Id $setup $exe
+          Start-Process -FilePath cmd.exe -ArgumentList '/d','/c',$cmd -WindowStyle Hidden
+          Start-Sleep 2; Stop-Process -Id $app.Id -Force
+          $n = WaitNew $app.Id 120
+          if ($n) { "New way: Mitakshara opened again after the update (pid $($n.Id))" } else { "New way: Mitakshara did NOT open again"; exit 1 }
+          Get-Process Mitakshara -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
+          # 2) the old way (updates started from v0.6.0): installer run with /S --force-run must reopen the app
+          Start-Process -FilePath $setup -ArgumentList '/S','--force-run' -Wait
+          $n = WaitNew 0 60
+          if ($n) { "Old way: Mitakshara opened again after the update (pid $($n.Id))" } else { "Old way: Mitakshara did NOT open again"; exit 1 }
+          Get-Process Mitakshara -ErrorAction SilentlyContinue | Stop-Process -Force
       - uses: actions/upload-artifact@v4
         with:
           name: Mitakshara-Windows

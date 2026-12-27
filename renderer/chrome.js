@@ -26,13 +26,15 @@ function renderTB(full) {
   const p = S.status.vault.profile || {}; const ini = (p.name || 'M').split(' ').map(x => x[0]).slice(0, 2).join('').toUpperCase();
   tb.innerHTML = `<div class="tb-brand"><span class="mark sm">M</span>Mitakshara</div>
     <button class="tb-search nodrag" id="tb_search">${svg(IC.search, 16)}<span>Search clients, cases, documents, bills…</span><kbd>${PLAT === 'darwin' ? '⌘' : 'Ctrl'} K</kbd></button>
-    <div class="tb-right nodrag"><button class="tb-btn tb-new" id="tb_new">${svg(IC.plus, 16)} New</button>
+    <div class="tb-right nodrag"><button class="tb-btn tb-upd hidden" id="tb_upd"></button><button class="tb-btn tb-new" id="tb_new">${svg(IC.plus, 16)} New</button>
      <button class="tb-btn tb-icon" id="tb_bell" title="Needs attention">${svg(IC.bell, 18)}<i class="tb-dot hidden" id="tb_dot"></i></button>
      <button class="tb-avatar" id="tb_me" title="${esc(p.name || '')}">${esc(ini)}</button></div>`;
   $('#tb_search').onclick = () => palette();
   $('#tb_new').onclick = e => newMenu(e.currentTarget);
   $('#tb_bell').onclick = e => attentionMenu(e.currentTarget);
   $('#tb_me').onclick = e => meMenu(e.currentTarget);
+  $('#tb_upd').onclick = () => updRun();
+  updPaint();
 }
 
 /* ---------- sidebar shell ---------- */
@@ -61,6 +63,7 @@ function attention() {
   if (od) out.push({ n: od, t: 'overdue bill' + (od === 1 ? '' : 's'), go: () => { S.tab = 'Accounts'; S.av = { tab: 'Invoices' }; S.af.status = 'Overdue'; } });
   const law = (D.law_items || []).filter(i => !i.seen).length;
   if (law) out.push({ n: law, t: 'new law update' + (law === 1 ? '' : 's'), go: () => { S.tab = 'Law Library'; S.lv.tab = 'Updates'; } });
+  if (S.upd && S.upd.state === 'ready') out.push({ n: 1, t: 'new Mitakshara version (' + S.upd.version + ') ready to install', go: () => updRun() });
   const ap = (D.cases || []).filter(c => c.status === 'Completed' && c.appeal_by && c.appeal_by >= t0 && c.appeal_by <= addDays(t0, 15)).length;
   if (ap) out.push({ n: ap, t: 'appeal deadline' + (ap === 1 ? '' : 's') + ' within 15 days', go: () => { S.tab = 'Cases'; S.kv = { mode: 'list' }; S.kf.status = 'Completed'; } });
   return out;
@@ -151,3 +154,52 @@ document.addEventListener('keydown', e => {
 /* title bar on sign-in screens too (the window must stay draggable) */
 const _start6 = start;
 start = async function (msg) { renderTB(false); return _start6(msg); };
+
+/* ---------- app updates: quiet check after sign-in and every 6 hours, top-bar button, one-click install ---------- */
+S.upd = { state: 'idle' };
+function updPaint() {
+  const b = $('#tb_upd'); if (!b) return; const u = S.upd;
+  b.classList.toggle('hidden', u.state === 'idle');
+  b.disabled = u.state === 'busy';
+  b.innerHTML = u.state === 'busy' ? `<span class="tb-spin"></span>${esc(u.msg || 'Updating…')}` : `${svg('<path d="M12 19V5M6 11l6-6 6 6"/>', 16)} Update to v${esc(u.version || '')}`;
+  b.title = u.state === 'ready' ? 'A new version is ready. Click once: it downloads, installs and Mitakshara opens again.' : '';
+  const dot = $('#tb_dot'); if (dot && u.state === 'ready') dot.classList.remove('hidden');
+}
+function updCard() {
+  if (S.upd.shown || $('#upcard')) return; S.upd.shown = true;
+  const c = document.createElement('div'); c.id = 'upcard'; c.className = 'upcard';
+  c.innerHTML = `<div class="upcard-ic">${svg('<path d="M12 19V5M6 11l6-6 6 6"/>', 20)}</div><div class="upcard-tx"><b>New version ready: v${esc(S.upd.version)}</b><span>One click to update. Mitakshara closes, installs and opens again. Your data stays as it is.</span><div class="flex mt8"><button class="btn sm" id="upc_go">Update now</button><button class="btn ghost sm" id="upc_later">Later</button></div></div>`;
+  document.body.appendChild(c);
+  $('#upc_go').onclick = () => { c.remove(); updRun(); };
+  $('#upc_later').onclick = () => c.remove();
+}
+async function updCheck() {
+  if (!S.status?.vault?.unlocked || S.upd.state === 'busy') return;
+  try { const r = await call('updateCheck'); if (r && r.ok && !r.upToDate && r.version) { S.upd = { ...S.upd, state: 'ready', version: r.version, size: r.size }; updPaint(); updCard(); } } catch {}
+}
+async function updRun() {
+  if (S.upd.state !== 'ready') return;
+  if ($('.modal')) { const m = modal(`<h2>Update to v${esc(S.upd.version)}?</h2><p>Some windows are still open. Please save your work there first. Mitakshara will close, install the update and open again.</p><div class="flex end mt14"><button class="btn ghost" data-x>Not now</button><button class="btn" id="upm_go">Update now</button></div>`); m.querySelector('#upm_go').onclick = () => { $$('.modal').forEach(x => x.remove()); updGo(); }; return; }
+  updGo();
+}
+async function updGo() {
+  const v = S.upd.version; $('#upcard')?.remove();
+  S.upd = { ...S.upd, state: 'busy', msg: 'Downloading…' }; updPaint();
+  try {
+    await call('updateDownload');
+    S.upd.msg = 'Installing…'; updPaint();
+    toast('Installing version ' + v + '. Mitakshara will open again by itself in a few seconds.');
+    await new Promise(r => setTimeout(r, 1200));
+    await call('updateInstall');
+  } catch (e) { S.upd = { ...S.upd, state: 'ready' }; updPaint(); toast(e.message); }
+}
+let updTimer = null;
+const _shellU = shellView;
+shellView = function (...a) {
+  const r = _shellU.apply(this, a);
+  if (!updTimer && S.status?.vault?.unlocked) {
+    updTimer = setInterval(updCheck, 6 * 3600 * 1000); setTimeout(updCheck, 4000);
+    call('updateJustDone').then(j => { if (j) setTimeout(() => toast('Mitakshara is now on version ' + S.status.version + '. Welcome back.'), 800); }).catch(() => {});
+  }
+  return r;
+};

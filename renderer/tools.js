@@ -346,8 +346,9 @@ PAGES.Settings = async () => {
     $('#up_chk').onclick = async () => { const d = busy($('#up_chk'), 'Checking...'); const r = await call('updateCheck'); d();
       if (!r.ok) return $('#up_res').innerHTML = `<div class="warnbox mt8">${esc(r.error)}</div>`;
       if (r.upToDate) return $('#up_res').innerHTML = '<div class="oktext mt8">You have the latest version.</div>';
-      $('#up_res').innerHTML = `<div class="warnbox mt8"><b>Version ${esc(r.version)} is ready</b> (${fsize(r.size)}).<div class="small">${esc(r.notes || '').slice(0, 600)}</div><div class="flex end mt8"><button class="btn sm" id="up_get">Download and install</button></div></div>`;
-      $('#up_get').onclick = async () => { const d2 = busy($('#up_get'), 'Downloading...'); try { await call('updateDownload'); const m = modal(`<h2>Update ready</h2><p>Mitakshara will close, install version ${esc(r.version)} and open again. Your data is not touched.</p><div class="flex end mt14"><button class="btn ghost" data-x>Later</button><button class="btn" id="up_inst">Install now</button></div>`); m.querySelector('#up_inst').onclick = () => call('updateInstall').catch(e => toast(e.message)); } catch (e) { toast(e.message); } d2(); }; };
+      $('#up_res').innerHTML = `<div class="warnbox mt8"><b>Version ${esc(r.version)} is ready</b> (${fsize(r.size)}).<div class="small">${esc(r.notes || '').slice(0, 600)}</div><div class="flex end mt8"><button class="btn sm" id="up_get">Update now (one click)</button></div></div>`;
+      S.upd = { ...S.upd, state: 'ready', version: r.version, size: r.size, shown: true }; updPaint();
+      $('#up_get').onclick = () => updRun(); };
     $('#bk_auto').onchange = $('#bk_keep').onchange = async () => { await call('backupSet', { auto: $('#bk_auto').checked, keep: +$('#bk_keep').value }); toast('Saved.'); };
     $('#bk_folder').onclick = async () => { await call('backupChooseFolder'); drawUp(); };
     $('#bk_now').onclick = async () => { const d = busy($('#bk_now'), 'Backing up...'); try { const r = await call('backupNow'); if (r) toast(`Backup saved (${fsize(r.size)}).`); } catch (e) { toast(e.message); } d(); drawUp(); };

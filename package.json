@@ -1,7 +1,7 @@
 {
   "name": "mitakshara",
   "productName": "Mitakshara",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Mitakshara: private, offline-first law chamber workspace",
   "author": "MoneyViel",
   "license": "UNLICENSED",
@@ -76,7 +76,8 @@
       "createDesktopShortcut": true,
       "shortcutName": "Mitakshara",
       "differentialPackage": false,
-      "artifactName": "Mitakshara-Setup-${version}.${ext}"
+      "artifactName": "Mitakshara-Setup-${version}.${ext}",
+      "include": "build/installer.nsh"
     },
     "electronFuses": {
       "runAsNode": false,

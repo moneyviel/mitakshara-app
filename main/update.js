@@ -6,13 +6,16 @@ const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
 const { spawn } = require('child_process');
+const { windowsScript } = require('./relaunch');
 const RELEASE_PUBLIC_KEY = 'MCowBQYDK2VwAyEANYHs0NNTcsYMtN1ceSYzmFk34ktBATtB8XKMrBbQrcc=';
 const URL_ = 'https://fyvplhtpsxpxvvsilzqq.supabase.co/functions/v1/mitakshara-update';
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) > (y[i] || 0)) return true; if ((x[i] || 0) < (y[i] || 0)) return false; } return false; };
 module.exports = function (c) {
   let found = null, downloaded = null;
   const plat = process.platform, arch = process.arch === 'arm64' ? 'arm64' : 'x64';
+  const upArg = process.argv.find(a => a.startsWith('--mk-updated='));
   return {
+    updateJustDone() { return upArg ? { version: upArg.split('=')[1] || c.version } : (process.argv.includes('--updated') ? { version: c.version } : null); },
     async updateCheck() {
       const base = (c.DEV && process.env.MITAKSHARA_UPDATE_URL) || URL_;
       let j; try { const r = await fetch(`${base}?action=latest&platform=${plat}&arch=${arch}&inst=${encodeURIComponent(c.licence().installationId())}&v=${c.version}`, { signal: AbortSignal.timeout(20000) }); j = await r.json(); }
@@ -34,10 +37,16 @@ module.exports = function (c) {
     },
     async updateInstall() {
       if (!downloaded) throw new Error('Download the update first.');
-      if (plat === 'win32') { spawn(downloaded, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref(); setTimeout(() => app.quit(), 500); return true; }
+      if (plat === 'win32') {
+        // A small helper waits for this window to close, installs, then opens Mitakshara again.
+        const cmd = path.join(path.dirname(downloaded), 'mitakshara-update.cmd');
+        fs.writeFileSync(cmd, windowsScript({ pid: process.pid, installer: downloaded, exe: process.execPath, version: found.version }));
+        spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/c', cmd], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+        setTimeout(() => app.quit(), 300); return true;
+      }
       if (plat === 'darwin') {
         const bundle = path.resolve(process.execPath, '..', '..', '..'); const tmp = path.join(path.dirname(downloaded), 'unpacked');
-        const script = `set -e; sleep 2; while kill -0 ${process.pid} 2>/dev/null; do sleep 1; done; rm -rf "${tmp}"; mkdir -p "${tmp}"; /usr/bin/ditto -x -k "${downloaded}" "${tmp}"; NEW=$(ls -d "${tmp}"/*.app | head -1); rm -rf "${bundle}.old"; mv "${bundle}" "${bundle}.old"; mv "$NEW" "${bundle}"; rm -rf "${bundle}.old"; /usr/bin/xattr -dr com.apple.quarantine "${bundle}" || true; open "${bundle}"`;
+        const script = `set -e; sleep 2; while kill -0 ${process.pid} 2>/dev/null; do sleep 1; done; rm -rf "${tmp}"; mkdir -p "${tmp}"; /usr/bin/ditto -x -k "${downloaded}" "${tmp}"; NEW=$(ls -d "${tmp}"/*.app | head -1); rm -rf "${bundle}.old"; mv "${bundle}" "${bundle}.old"; mv "$NEW" "${bundle}"; rm -rf "${bundle}.old"; /usr/bin/xattr -dr com.apple.quarantine "${bundle}" || true; open "${bundle}" --args --mk-updated=${String(found.version).replace(/[^0-9.]/g, '')}`;
         spawn('/bin/sh', ['-c', script], { detached: true, stdio: 'ignore' }).unref(); setTimeout(() => app.quit(), 500); return true;
       }
       throw new Error('Automatic install is available on Windows and Mac.');
