@@ -22,6 +22,31 @@ async function certify(info: Record<string, unknown>, inst: string, hw: string) 
 const s = (x: unknown, n = 200) => String(x ?? "").slice(0, n);
 const hashPw = (pw: string, salt: Buffer) => scryptSync(pw, salt, 32, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
 
+// What the app may send once a day: counts and page visits only, never names of clients, case details or documents.
+const PAGES = ["Today", "Clients", "Cases", "Diary", "Team", "Drafting", "Calculators", "Law Library", "Accounts", "Settings", "Help"];
+const COUNT_KEYS = ["clients", "cases", "cases_open", "hearings_next30", "hearings_done30", "documents", "drafts", "templates", "invoices", "events", "library", "team_active", "team_logins"];
+const LEVELS = ["owner", "full", "practice", "diary", ""];
+const int = (v: unknown, max: number) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : 0; };
+const str = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const okEmail = (v: unknown) => { const e = str(v, 200).toLowerCase(); return /^[^@\s<>"'&]+@[^@\s<>"'&]+\.[^@\s<>"'&]+$/.test(e) ? e : ""; };
+const phone = (v: unknown) => str(v, 24).replace(/[^0-9+ -]/g, "").trim().slice(0, 20);
+const iso = (v: unknown) => { const t = Date.parse(String(v ?? "")); return Number.isFinite(t) && t < Date.now() + 864e5 ? new Date(t).toISOString() : ""; };
+const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
+function pick(v: unknown, keys: string[], max: number) { const o = obj(v), out: Record<string, number> = {}; for (const k of keys) if (o[k] !== undefined) out[k] = int(o[k], max); return out; }
+function cleanReport(b: Record<string, unknown>) {
+  // only real dates from 15 days ago to tomorrow, by the date in India (a computer with a wrong clock cannot add future days)
+  const ist = (n: number) => new Date(Date.now() + 5.5 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  const lo = ist(-15), hi = ist(1);
+  const realDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + "T00:00:00Z")) && new Date(Date.parse(v + "T00:00:00Z")).toISOString().slice(0, 10) === v;
+  const days = (Array.isArray(b.days) ? b.days : []).slice(0, 14).map(obj).filter((d) => realDay(String(d.day)) && String(d.day) >= lo && String(d.day) <= hi)
+    .map((d) => ({ day: String(d.day), minutes: int(d.minutes, 1440), sessions: int(d.sessions, 500), pages: pick(d.pages, PAGES, 100000), signins: pick(d.signins, ["owner", "members"], 1000) }));
+  const p = obj(b.profile);
+  const profile = { name: str(p.name, 80), firm: str(p.firm, 120), phone: phone(p.phone), email: okEmail(p.email), city: str(p.city, 60), state: str(p.state, 60) };
+  const team = (Array.isArray(b.team) ? b.team : []).slice(0, 100).map(obj).map((t) => ({ name: str(t.name, 80), role: str(t.role, 40), active: t.active !== false, login: t.login === true,
+    level: LEVELS.includes(String(t.level)) ? String(t.level) : "", last_signin: iso(t.last_signin), signins_7d: int(t.signins_7d, 1000) })).filter((t) => t.name);
+  return { days, profile, team, counts: pick(b.counts, COUNT_KEYS, 10_000_000) };
+}
+
 // Pulse (the founder's private dashboard) may also use the admin actions, with its own long key in the header
 // x-pulse-key (function secret PULSE_MITAKSHARA_KEY, the same value as Pulse's Worker secret). It may not change the admin password.
 function pulseOk(given: string | null) {
@@ -54,15 +79,19 @@ async function adminDo(b: Record<string, unknown>) {
   if (b.action !== "admin_list" && b.action !== "admin_issue" && b.action !== "admin_password" && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) return reply({ ok: false, error: "Licence not found." }, 400);
   switch (b.action) {
     case "admin_list": {
-      const rows = await sql`select l.id, l.email, l.plan, l.status, l.moves_used, l.note, l.key_hint, l.created_at,
+      const rows = await sql`select l.id, l.email, l.plan, l.status, l.moves_used, l.note, l.key_hint, l.created_at, l.full_name, l.phone, l.chamber, l.city, l.state,
+        (select json_build_object('profile', r.profile, 'team', r.team, 'counts', r.counts, 'at', r.updated_at) from mitakshara.reported r where r.licence_id = l.id) as reported,
         coalesce((select json_agg(json_build_object('installation_id', a.installation_id, 'platform', a.platform, 'app_version', a.app_version, 'active', a.active, 'activated_at', a.activated_at, 'last_seen', a.last_seen, 'ended_reason', a.ended_reason) order by a.activated_at desc) from mitakshara.activations a where a.licence_id = l.id), '[]') as activations
         from mitakshara.licences l order by l.created_at desc limit 1000`;
-      return reply({ ok: true, licences: rows });
+      const usage = await sql`select licence_id, installation_id, day::text as day, platform, app_version, minutes, sessions, pages, signins from mitakshara.usage_days where day > (now() at time zone 'Asia/Kolkata')::date - 90 order by day desc limit 20000`;
+      return reply({ ok: true, licences: rows, usage });
     }
     case "admin_issue": {
       const email = s(b.email, 200).trim().toLowerCase();
       if (!/^[^@\s<>"'&]+@[^@\s<>"'&]+\.[^@\s<>"'&]+$/.test(email)) return reply({ ok: false, error: "Enter a valid email." });
       const key = (await sql`select mitakshara.lic_issue(${email}, ${s(b.plan, 40) || "standard"}, ${s(b.note, 300) || null}) as k`)[0].k;
+      // the key is made: details that fail to save must not hide it (they can be added later with "Edit details")
+      try { await sql`update mitakshara.licences set full_name = ${str(b.full_name, 80) || null}, phone = ${phone(b.phone) || null}, chamber = ${str(b.chamber, 120) || null}, city = ${str(b.city, 60) || null}, state = ${str(b.state, 60) || null} where key_hash = mitakshara.key_hash(mitakshara.norm(${key}))`; } catch (e) { console.error("details not saved", String(e)); }
       let mailed = false, mailError = "";
       const rk = Deno.env.get("RESEND_API_KEY"), from = Deno.env.get("MAIL_FROM");
       if (b.send_email && rk && from) {
@@ -73,6 +102,10 @@ async function adminDo(b: Record<string, unknown>) {
       return reply({ ok: true, key, email, mailed, mailError });
     }
     case "admin_status": { const st = b.status === "revoked" ? "revoked" : "active"; await sql`update mitakshara.licences set status = ${st} where id = ${id}::uuid`; if (st === "revoked") await sql`update mitakshara.activations set active = false, ended_at = now(), ended_reason = 'revoked by seller' where licence_id = ${id}::uuid and active`; return reply({ ok: true }); }
+    case "admin_profile": {
+      const r = await sql`update mitakshara.licences set full_name = ${str(b.full_name, 80) || null}, phone = ${phone(b.phone) || null}, chamber = ${str(b.chamber, 120) || null}, city = ${str(b.city, 60) || null}, state = ${str(b.state, 60) || null}, note = ${str(b.note, 300) || null} where id = ${id}::uuid`;
+      return reply(r.count ? { ok: true } : { ok: false, error: "Licence not found." });
+    }
     case "admin_reset_moves": await sql`update mitakshara.licences set moves_used = 0 where id = ${id}::uuid`; return reply({ ok: true });
     case "admin_release": await sql`update mitakshara.activations set active = false, ended_at = now(), ended_reason = 'released by seller' where licence_id = ${id}::uuid and active`; return reply({ ok: true });
     case "admin_password": {
@@ -87,8 +120,9 @@ async function adminDo(b: Record<string, unknown>) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: H });
   if (req.method !== "POST") return reply({ ok: false, error: "Not allowed" }, 405);
+  if (Number(req.headers.get("content-length") || 0) > 65536) return reply({ ok: false, error: "Too large" }, 413);
   let b: Record<string, unknown>;
-  try { b = await req.json(); } catch { return reply({ ok: false, error: "Bad request" }, 400); }
+  try { const t = await req.text(); if (t.length > 65536) return reply({ ok: false, error: "Too large" }, 413); b = JSON.parse(t); if (!b || typeof b !== "object" || Array.isArray(b)) throw 0; } catch { return reply({ ok: false, error: "Bad request" }, 400); }
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim();
   try {
     if (String(b.action || "").startsWith("admin_")) return await admin(b, ip, req.headers.get("x-pulse-key"));
@@ -101,6 +135,15 @@ Deno.serve(async (req) => {
     if (b.action === "refresh") {
       const r = (await sql`select mitakshara.lic_refresh(${s(b.licence_id, 40)}::uuid, ${inst}, ${hw}, ${ver}) as r`)[0].r;
       return reply(r.ok ? await certify(r, inst, hw) : r);
+    }
+    if (b.action === "report") {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s(b.licence_id, 40))) return reply({ ok: false, error: "Licence not found." }, 400);
+      // one report every few minutes is plenty; more often is answered without writing anything
+      const last = (await sql`select max(received_at) as t from mitakshara.usage_days where licence_id = ${s(b.licence_id, 40)}::uuid and installation_id = ${inst}`)[0]?.t;
+      if (last && Date.now() - new Date(last).getTime() < 3 * 60e3) return reply({ ok: true, days: 0, later: true });
+      const c = cleanReport(b);
+      const r = (await sql`select mitakshara.lic_report(${s(b.licence_id, 40)}::uuid, ${inst}, ${hw}, ${ver}, ${plat}, ${sql.json(c.days)}, ${sql.json(c.profile)}, ${sql.json(c.team)}, ${sql.json(c.counts)}) as r`)[0].r;
+      return reply(r);
     }
     if (b.action === "release") {
       const r = (await sql`select mitakshara.lic_release(${s(b.licence_id, 40)}::uuid, ${inst}, ${hw}) as r`)[0].r;

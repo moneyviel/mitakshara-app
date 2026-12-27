@@ -7,6 +7,9 @@ const viewproto = require('./viewproto');
 protocol.registerSchemesAsPrivileged([viewproto.PRIVILEGES]);
 const path = require('path');
 const { Vault } = require('./vault');
+const { mayRead, mayWrite, forMember } = require('./vault');
+const { Usage } = require('./usage');
+let usage = null;
 const WORDS = require('./words');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -111,7 +114,7 @@ function menu() {
 }
 
 function lockNow(reason) {
-  wipeTemp(); try { if (typeof handlers !== 'undefined' && handlers.phoneStop) handlers.phoneStop(); } catch {}
+  wipeTemp(); snapshotUsage(); try { if (typeof handlers !== 'undefined' && handlers.phoneStop) handlers.phoneStop(); } catch {}
   if (vault && vault.isUnlocked()) { vault.lock(); if (win) win.webContents.send('locked', reason); }
 }
 function startIdleWatch() {
@@ -131,7 +134,8 @@ const handlers = {
     return {
       version: VERSION, platform: process.platform,
       licence: lic,
-      vault: { exists, unlocked: vault.isUnlocked(), profile: vault.profile(), autoLockMin: exists ? (vault.meta().autoLockMin || 10) : 10 },
+      vault: { exists, unlocked: vault.isUnlocked(), profile: vault.profile(), autoLockMin: exists ? (vault.meta().autoLockMin || 10) : 10,
+        who: vault.who ? { kind: vault.who.kind, name: vault.who.kind === 'member' ? vault.who.name : (vault.profile() || {}).name, level: vault.who.level || 'owner', mustChange: !!vault.who.mustChange } : null },
     };
   },
   async activate({ email, key }) { return licence.activate(email, key); },
@@ -144,7 +148,7 @@ const handlers = {
     return licence.release();
   },
   async createAccount({ name, email, password }) { await needLicence(); return { phrase: vault.create({ name, email, password }) }; },
-  async unlock({ email, password }) { await needLicence(); vault.unlock(email, password); setTimeout(() => handlers.backupAutoTick().catch(() => {}), 60000); return true; },
+  async unlock({ email, password }) { await needLicence(); vault.unlock(email, password); try { usage.signin(vault.who.kind); } catch {} setTimeout(() => handlers.backupAutoTick().catch(() => {}), 60000); setTimeout(sendUsage, DEV && process.env.MK_TEST_USAGE_SOON ? 3000 : 90000); return true; },
   async lock() { lockNow('manual'); return true; },
   async recover({ phrase, password }) { await needLicence(); vault.recover(phrase, password); return true; },
   async changePassword({ oldPassword, newPassword }) { vault.changePassword(oldPassword, newPassword); return true; },
@@ -237,8 +241,25 @@ const handlers = {
     fs.rmSync(path.join(docsDir(), fid + '.enc'), { force: true });
     return true;
   },
-  async getData({ key }) { needOpen(); return vault.data[key] ?? null; },
-  async setData({ key, value }) { needOpen(); if (!/^[a-z_]{2,40}$/.test(key)) throw new Error('bad key'); vault.data[key] = value; vault.save(); return true; },
+  async getData({ key }) { needOpen(); needOwnPassword(); if (!mayRead(vault.who, key)) return null; return forMember(vault.who, key, vault.data[key] ?? null); },
+  async setData({ key, value }) {
+    needOpen(); needOwnPassword(); if (!/^[a-z_]{2,40}$/.test(key)) throw new Error('bad key');
+    if (!mayWrite(vault.who, key)) throw new Error('Your login cannot change this. Please ask the advocate.');
+    vault.data[key] = value; vault.save();
+    if (key === 'team' && vault.syncMembers(value)) snapshotUsage();
+    return true;
+  },
+  async loginsNotice() { needOpen(); return vault.isOwner() ? vault.loginsNotice() : ''; },
+  async loginsNoticeSeen() { needOpen(); vault.clearLoginsNotice(); return true; },
+  /* team logins (owner only, checked inside the vault too) */
+  async membersList() { needOpen(); vault.needOwner(); return vault.members(); },
+  async memberAdd({ id, email, name, level, password }) { needOpen(); vault.addMember({ id, email, name, level, password }); snapshotUsage(); return true; },
+  async memberUpdate({ id, level, disabled }) { needOpen(); vault.updateMember(id, { level, disabled }); snapshotUsage(); return true; },
+  async memberReset({ id, password }) { needOpen(); vault.resetMember(id, password); return true; },
+  async memberRemove({ id }) { needOpen(); vault.removeMember(id); snapshotUsage(); return true; },
+  async usagePage({ tab }) { needOpen(); try { usage.page(String(tab || '')); } catch {} return true; },
+  async usageInfo() { needOpen(); vault.needOwner(); return usage ? usage.payload() : null; },
+  async usageShare({ names }) { needOpen(); vault.needOwner(); usage.setShareNames(names !== false); snapshotUsage(); return true; },
 };
 async function needLicence() { const s = await licence.status(); if (!s.valid) throw new Error('Please activate Mitakshara first.'); }
 function needOpen() { if (!vault.isUnlocked()) throw new Error('Mitakshara is locked. Please sign in again.'); }
@@ -247,6 +268,29 @@ const deleteStored = fid => { if (/^[0-9a-f-]{36}$/.test(fid || '')) fs.rmSync(p
 const ctx = { needOpen, storeBuffer, readStored, tempPut, deleteStored, testFiles: () => (DEV && process.env.MITAKSHARA_TEST_FILES ? process.env.MITAKSHARA_TEST_FILES.split(',') : []), win: () => win, vault: () => vault, licence: () => licence, DEV, testOut: () => (DEV && process.env.MITAKSHARA_TEST_OUT) || '', version: VERSION };
 for (const mod of ['./docsout', './dsc', './ai', './net', './backup', './update', './ecourts', './phone']) Object.assign(handlers, require(mod)(ctx));
 delete handlers.phoneStopNow;
+// the advocate's own settings: a team login cannot change them
+for (const name of ['releaseLicence', 'newRecoveryKit', 'saveKitPdf', 'setAutoLock', 'backupSet', 'backupChooseFolder', 'backupNow', 'restoreBackup', 'aiSet', 'dscSetProvider', 'dscChooseDriver', 'dscMakeDemo', 'dscSign']) {
+  const inner = handlers[name]; if (!inner) continue;
+  handlers[name] = async (args) => { if (vault && vault.isUnlocked() && !vault.isOwner()) throw new Error('Only the advocate who owns this Mitakshara can do this.'); return inner(args); };
+}
+// the AI helper sends text to an outside service with the advocate's own key: only the advocate and "Full access" logins may use it
+for (const name of ['aiRun']) {
+  const inner = handlers[name]; if (!inner) continue;
+  handlers[name] = async (args) => { if (vault && vault.isUnlocked() && !vault.isOwner() && vault.who.level !== 'full') throw new Error('The AI helper is not open to your login. Please ask the advocate.'); return inner(args); };
+}
+// a team login with a temporary password gets nothing until it has chosen its own
+function needOwnPassword() { if (vault && vault.who && vault.who.kind === 'member' && vault.who.mustChange) throw new Error('Please choose your own password first.'); }
+function snapshotUsage() { try { if (vault && vault.isUnlocked() && usage) usage.snapshot(vault.data, vault.members(), vault.profile()); } catch {} }
+async function sendUsage() {
+  try {
+    snapshotUsage();
+    if (!usage || !usage.due()) return;
+    const r = await licence.report(usage.payload());
+    if (r && r.ok) usage.sent();
+  } catch {}
+}
+setInterval(() => { try { if (vault && vault.isUnlocked() && usage && powerMonitor.getSystemIdleTime() < 120) usage.minute(); } catch {} }, 60000);
+setInterval(sendUsage, 60 * 60000);
 setInterval(() => { handlers.backupAutoTick().catch(() => {}); }, 30 * 60000);
 
 ipcMain.handle('mk', async (e, name, args) => {
@@ -260,6 +304,7 @@ app.whenReady().then(() => {
   const dir = app.getPath('userData');
   vault = new Vault(path.join(dir, 'vault'));
   licence = new Licence(path.join(dir, 'licence'), VERSION);
+  usage = new Usage(path.join(dir, 'licence'));
   // deny camera, microphone, location etc. unless a later feature asks for it explicitly
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   protocol.handle('mkfile', serveFile);

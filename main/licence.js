@@ -130,6 +130,12 @@ class Licence {
     else if (r.code === 'REVOKED' || r.code === 'MOVED') { fs.renameSync(this.licPath, this.licPath + '.ended'); return { ...(await this.status()), ended: r.error }; }
     return this.status();
   }
+  /* Daily usage counts (numbers only, see usage.js). Quiet: any failure is ignored and tried again later. */
+  async report(body) {
+    const s = await this.status();
+    if (!s.valid || !s.licenceId) return { ok: false };
+    return this.call({ action: 'report', licence_id: s.licenceId, hw_hash: await this.hwHash(), ...this.base(), ...body });
+  }
   async release() {
     const s = await this.status();
     if (!s.valid) return { ok: false, error: 'This computer does not hold an active licence.' };

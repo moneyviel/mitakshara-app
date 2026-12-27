@@ -53,6 +53,7 @@ module.exports = function (c) {
       const dir = v.dir; if (fs.existsSync(dir)) fs.renameSync(dir, dir + '-replaced-' + Date.now());
       fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
       for (const [name, get] of Object.entries(z)) { if (name === 'backup-info.json' || name.endsWith('/')) continue; if (!/^(vault\.json|data\.enc|docs\/[0-9a-f-]{36}\.enc)$/.test(name)) continue; fs.writeFileSync(path.join(dir, name), get(), { mode: 0o600 }); }
+      if ((meta.members || []).length) { try { const mp = path.join(dir, 'vault.json'); const m2 = JSON.parse(fs.readFileSync(mp, 'utf8')); m2.loginsNotice = 'restored'; fs.writeFileSync(mp, JSON.stringify(m2, null, 1), { mode: 0o600 }); } catch {} }
       return { email: meta.email, made: info.made, docs: info.docs };
     },
   };
