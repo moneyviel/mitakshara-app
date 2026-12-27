@@ -5,7 +5,7 @@ const { app, BrowserWindow, protocol, session } = require('electron');
 const path = require('path');
 const viewproto = require('../main/viewproto');
 protocol.registerSchemesAsPrivileged([viewproto.PRIVILEGES]);
-app.enableSandbox();
+if (!process.env.MK_TEST_NO_SANDBOX) app.enableSandbox(); // local Linux test boxes run as root
 app.on('window-all-closed', () => {}); // keep running between windows
 const FILES = {};
 const FID_PDF = '11111111-2222-3333-4444-555555555555', FID_TXT = '66666666-7777-8888-9999-000000000000';

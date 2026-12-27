@@ -5,7 +5,11 @@
 const docview = require('./docview');
 const PROVIDERS = {
   anthropic: { name: 'Anthropic Claude', url: 'https://api.anthropic.com/v1/messages', model: 'claude-sonnet-5-5' },
-  openai: { name: 'OpenAI', url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-5-mini' },
+  openai: { name: 'OpenAI (ChatGPT)', url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-5-mini' },
+  gemini: { name: 'Google Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-flash-latest' },
+  deepseek: { name: 'DeepSeek', url: 'https://api.deepseek.com/chat/completions', model: 'deepseek-chat' },
+  mistral: { name: 'Mistral AI', url: 'https://api.mistral.ai/v1/chat/completions', model: 'mistral-small-latest' },
+  perplexity: { name: 'Perplexity', url: 'https://api.perplexity.ai/chat/completions', model: 'sonar' },
 };
 const TASKS = {
   summary: 'Summarise this document for an Indian advocate preparing the case. Use short headings: Type of document; Parties; Court and case number (if any); Key dates (as a list, dd.mm.yyyy); Sections / provisions cited; Facts in brief; Relief sought or order passed; Points in our favour; Points against us; What to do next. Quote numbers and dates exactly. If something is not in the document, say "Not stated". Do not invent facts.',
@@ -38,7 +42,7 @@ module.exports = function (c) {
       body = { model, max_tokens: 4000, system: 'You are a careful assistant to an Indian advocate. Be accurate and concise. Never invent facts, citations or dates.', messages: [{ role: 'user', content: parts }] };
       headers = { 'content-type': 'application/json', 'x-api-key': s.key, 'anthropic-version': '2023-06-01' };
     } else {
-      if (pdf) throw new Error('With OpenAI, the helper reads Word, Excel and text files. Choose Anthropic Claude in Settings to read PDFs.');
+      if (pdf) throw new Error('With ' + P.name + ', the helper reads Word, Excel and text files. Choose Anthropic Claude in Settings to read PDFs.');
       body = { model, messages: [{ role: 'system', content: 'You are a careful assistant to an Indian advocate. Be accurate and concise. Never invent facts, citations or dates.' }, { role: 'user', content: '<document>\n' + content + '\n</document>\n\n' + instr }] };
       headers = { 'content-type': 'application/json', authorization: 'Bearer ' + s.key };
     }

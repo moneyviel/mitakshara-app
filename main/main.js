@@ -61,7 +61,7 @@ const serveFile = viewproto.makeHandler({ isOpen: () => !!(vault && vault.isUnlo
 
 const DEV = process.env.MITAKSHARA_DEV === '1';
 if (process.env.MITAKSHARA_DATA) app.setPath('userData', process.env.MITAKSHARA_DATA);
-app.enableSandbox();
+if (!(DEV && process.env.MK_TEST_NO_SANDBOX)) app.enableSandbox(); // tests on Linux build boxes run as root
 app.commandLine.appendSwitch('lang', 'en-IN'); // Indian date format (dd/mm/yyyy) in date fields
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
@@ -243,7 +243,8 @@ const handlers = {
 async function needLicence() { const s = await licence.status(); if (!s.valid) throw new Error('Please activate Mitakshara first.'); }
 function needOpen() { if (!vault.isUnlocked()) throw new Error('Mitakshara is locked. Please sign in again.'); }
 
-const ctx = { needOpen, storeBuffer, readStored, tempPut, win: () => win, vault: () => vault, licence: () => licence, DEV, testOut: () => (DEV && process.env.MITAKSHARA_TEST_OUT) || '', version: VERSION };
+const deleteStored = fid => { if (/^[0-9a-f-]{36}$/.test(fid || '')) fs.rmSync(path.join(docsDir(), fid + '.enc'), { force: true }); };
+const ctx = { needOpen, storeBuffer, readStored, tempPut, deleteStored, testFiles: () => (DEV && process.env.MITAKSHARA_TEST_FILES ? process.env.MITAKSHARA_TEST_FILES.split(',') : []), win: () => win, vault: () => vault, licence: () => licence, DEV, testOut: () => (DEV && process.env.MITAKSHARA_TEST_OUT) || '', version: VERSION };
 for (const mod of ['./docsout', './dsc', './ai', './net', './backup', './update', './ecourts']) Object.assign(handlers, require(mod)(ctx));
 setInterval(() => { handlers.backupAutoTick().catch(() => {}); }, 30 * 60000);
 

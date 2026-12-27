@@ -17,6 +17,8 @@ jobs:
       - run: npm install --no-audit --no-fund
       - name: Document viewer check (PDF and text open inside the app)
         run: npx electron test/viewer-check.js
+      - name: Word page check (open, show, save a .docx inside the app)
+        run: npx electron test/word-check.js
       # Mac disk-image creation sometimes fails on GitHub's machines; try again once before giving up
       - run: npm run dist:mac || (sleep 15 && rm -rf dist && npm run dist:mac)
         env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
@@ -51,6 +53,8 @@ jobs:
       - run: npm install --no-audit --no-fund
       - name: Document viewer check (PDF and text open inside the app)
         run: npx electron test/viewer-check.js
+      - name: Word page check (open, show, save a .docx inside the app)
+        run: npx electron test/word-check.js
       - run: npm run dist:win
       - name: Start-up test on Windows
         shell: pwsh
@@ -67,9 +71,12 @@ jobs:
         run: |
           $env:MITAKSHARA_DATA = "$env:RUNNER_TEMP\mk-data"
           $setup = (Resolve-Path "dist\Mitakshara-Setup-*.exe").Path
-          $i0 = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru; $i0.WaitForExit()
-          $exe = "$env:LOCALAPPDATA\Programs\Mitakshara\Mitakshara.exe"
-          if (!(Test-Path $exe)) { "Installed app not found at $exe"; exit 1 }
+          $sname = [IO.Path]::GetFileNameWithoutExtension($setup)
+          function WaitInstall() { for ($i = 0; $i -lt 180; $i++) { Start-Sleep 1; if (!(Get-Process -Name $sname -ErrorAction SilentlyContinue)) { Start-Sleep 2; if (!(Get-Process -Name $sname -ErrorAction SilentlyContinue)) { return } } } }
+          Start-Process -FilePath $setup -ArgumentList '/S' | Out-Null; WaitInstall
+          $exe = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Mitakshara.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          if (!$exe) { "Installed app not found"; Get-ChildItem "$env:LOCALAPPDATA\Programs" -ErrorAction SilentlyContinue; exit 1 }
+          "Installed at $exe"
           function WaitNew($old, $secs) { for ($i = 0; $i -lt $secs; $i++) { Start-Sleep 1; $n = Get-Process Mitakshara -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old -and $_.Path -eq $exe }; if ($n) { return $n[0] } }; return $null }
           # 1) the new way (v0.6.1+): helper waits for the app to close, installs, reopens
           $app = Start-Process -FilePath $exe -PassThru; Start-Sleep 12
@@ -81,7 +88,7 @@ jobs:
           if ($n) { "New way: Mitakshara opened again after the update (pid $($n.Id))" } else { "New way: Mitakshara did NOT open again"; exit 1 }
           Get-Process Mitakshara -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
           # 2) the old way (updates started from v0.6.0): installer run with /S --force-run must reopen the app
-          $i1 = Start-Process -FilePath $setup -ArgumentList '/S','--force-run' -PassThru; $i1.WaitForExit()
+          Start-Process -FilePath $setup -ArgumentList '/S','--force-run' | Out-Null; WaitInstall
           $n = WaitNew 0 60
           if ($n) { "Old way: Mitakshara opened again after the update (pid $($n.Id))" } else { "Old way: Mitakshara did NOT open again"; exit 1 }
           Get-Process Mitakshara -ErrorAction SilentlyContinue | Stop-Process -Force

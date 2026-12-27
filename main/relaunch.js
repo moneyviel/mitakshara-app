@@ -18,8 +18,18 @@ function windowsScript({ pid, installer, exe, version }) {
     'goto wait',
     ':go',
     `start "" /wait "${q(installer)}" /S --updated`,
+    // the installer can hand over to a second copy of itself; wait until no copy is running
+    'set /a m=0',
+    ':inst',
     'ping -n 2 127.0.0.1 >nul',
-    `start "" "${q(exe)}" --mk-updated=${q(version).replace(/[^0-9.]/g, '')}`,
+    `tasklist /FI "IMAGENAME eq ${q(require('path').win32.basename(installer))}" /NH 2>nul | find /I "${q(require('path').win32.basename(installer)).slice(0, 16)}" >nul`, // tasklist cuts long names
+    'if errorlevel 1 goto done',
+    'set /a m+=1',
+    'if %m% geq 240 goto done',
+    'goto inst',
+    ':done',
+    'ping -n 3 127.0.0.1 >nul',
+    `if exist "${q(exe)}" start "" "${q(exe)}" --mk-updated=${q(version).replace(/[^0-9.]/g, '')}`,
     'exit /b 0',
     '',
   ].join('\r\n');

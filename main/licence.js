@@ -13,9 +13,12 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 
 const SERVER = (process.env.MITAKSHARA_DEV === '1' && process.env.MITAKSHARA_LICENCE_URL) || 'https://fyvplhtpsxpxvvsilzqq.supabase.co/functions/v1/mitakshara-licence';
-const PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
+const REAL_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAZEKWWjkd4gpRrKYTs7Ra6fkc6ahWrSFbge4glTDR3lc=
 -----END PUBLIC KEY-----`;
+// Automated tests only: a test key is accepted when running from source in test mode, never in an installed app.
+const isPackaged = (() => { try { return require('electron').app.isPackaged; } catch { return true; } })();
+const PUBLIC_KEY = (!isPackaged && process.env.MITAKSHARA_DEV === '1' && process.env.MITAKSHARA_TEST_PUBKEY) || REAL_PUBLIC_KEY;
 const KEY_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789#@$%&*+=?';
 const ID_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const REFRESH_AFTER_DAYS = 7;

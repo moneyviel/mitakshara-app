@@ -1,0 +1,4 @@
+html,body,#root{height:100%;margin:0}
+body{font-family:"Segoe UI",system-ui,-apple-system,sans-serif;background:#EEF1F5}
+.mk-loading,.mk-err{display:flex;align-items:center;justify-content:center;height:100%;color:#41536A;font-size:15px}
+.mk-err{color:#C62828}

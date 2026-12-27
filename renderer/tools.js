@@ -103,14 +103,14 @@ const draftBlocks = text => text.split('\n').map(l => l.startsWith('# ') ? { tex
 
 PAGES.Drafting = async () => {
   await loadD(); const V = S.dv;
-  if (V.mode === 'edit') return draftEditor(V);
+  if (V.mode === 'edit' || V.mode === 'tpledit') return draftEditor(V);
   const tabs = ['Templates', 'My drafts'];
   const cats = [...new Set(allTemplates().map(t => t.cat))].sort();
   let body = '';
   if (V.tab === 'Templates') {
     const list = allTemplates().filter(t => (!V.cat || t.cat === V.cat));
-    body = `<div class="card mb14"><div class="filters"><div class="span2"><label>Search</label><input id="dt_q" value="${esc(V.q)}" placeholder="e.g. bail, notice, affidavit"></div><div><label>Category</label><select id="dt_cat">${opts(cats, V.cat, 'All')}</select></div><div><label>&nbsp;</label><button class="btn ghost wide" id="dt_new">+ My own template</button></div></div></div>
-     <div class="tgrid">${list.map(t => `<button class="card tcard" data-tpl="${esc(t.id)}" data-s="${esc((t.name + ' ' + t.cat).toLowerCase())}"><span class="tag grey">${esc(t.cat)}</span><b>${esc(t.name)}</b><span class="small muted">${t.builtin ? 'Built in' : 'Your template'} · ${t.fields.length ? plural(t.fields.length, 'extra field') : 'fills itself'}</span></button>`).join('')}</div>`;
+    body = `<div class="card mb14"><div class="filters"><div class="span2"><label>Search</label><input id="dt_q" value="${esc(V.q)}" placeholder="e.g. bail, notice, affidavit"></div><div><label>Category</label><select id="dt_cat">${opts(cats, V.cat, 'All')}</select></div><div><label>&nbsp;</label><div class="flex"><button class="btn wide" id="dt_up" title="Use your own Word (.docx) file as a template">${svg('<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>', 16)} Upload Word template</button><button class="btn ghost" id="dt_new" title="Type a plain-text template">+ Text</button></div></div></div></div>
+     <div class="tgrid">${list.map(t => `<div class="card tcard" role="button" tabindex="0" data-tpl="${esc(t.id)}" data-s="${esc((t.name + ' ' + t.cat).toLowerCase())}"><div class="flex between w100"><span class="tag grey">${esc(t.cat)}</span>${t.kind === 'word' ? '<span class="tag wordtag">W  Word</span>' : ''}</div><b>${esc(t.name)}</b><span class="small muted">${t.builtin ? 'Built in' : 'Your template'} · ${(t.fields || []).length ? plural(t.fields.length, 'extra field') : 'fills itself'}</span>${t.builtin ? '' : `<button class="tmore" data-tmore="${esc(t.id)}" title="Template options">⋯</button>`}</div>`).join('')}</div>`;
   } else {
     const list = [...D.drafts].sort((a, b) => (b.updated || b.created).localeCompare(a.updated || a.created));
     body = `<div class="card">${list.length ? `<table class="tbl"><thead><tr><th>Draft</th><th>Client / case</th><th>Last changed</th><th></th></tr></thead><tbody>${list.map(d => `<tr class="click" data-dopen="${d.id}"><td><b>${esc(d.title)}</b><div class="small muted">${esc(d.tname || '')}</div></td><td class="small">${esc((clientById(d.client_id) || {}).name || '-')}${d.case_id ? ' · ' + esc((caseById(d.case_id) || {}).code || '') : ''}</td><td class="small">${ftime(d.updated || d.created)}</td><td><button class="btn ghost sm" data-ddel="${d.id}">Delete</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty"><b>No drafts yet.</b><div class="muted">Pick a template to start.</div></div>'}</div>`;
@@ -121,64 +121,27 @@ PAGES.Drafting = async () => {
   if ($('#dt_cat')) $('#dt_cat').onchange = e => { V.cat = e.target.value; PAGES.Drafting(); };
   if ($('#dt_q')) { const f = () => { V.q = $('#dt_q').value; const t = V.q.trim().toLowerCase(); $$('.tcard').forEach(c => c.classList.toggle('hidden', !!t && !c.dataset.s.includes(t))); }; $('#dt_q').oninput = f; f(); }
   if ($('#dt_new')) $('#dt_new').onclick = () => templateModal();
+  if ($('#dt_up')) $('#dt_up').onclick = () => uploadWordTemplate();
+  $$('[data-tmore]').forEach(b => b.onclick = e => { e.stopPropagation(); templateMenu(b, D.templates.find(t => t.id === b.dataset.tmore)); });
+  $$('.tcard').forEach(c => c.onkeydown = e => { if (e.key === 'Enter') c.click(); });
   $$('[data-tpl]').forEach(b => b.onclick = () => { S.dv = { ...V, mode: 'edit', tpl: b.dataset.tpl, draft: null }; PAGES.Drafting(); });
   $$('[data-dopen]').forEach(r => r.onclick = e => { if (e.target.dataset.ddel) return; S.dv = { ...V, mode: 'edit', draft: r.dataset.dopen }; PAGES.Drafting(); });
-  $$('[data-ddel]').forEach(b => b.onclick = async () => { D.drafts = D.drafts.filter(d => d.id !== b.dataset.ddel); await saveD('drafts'); toast('Draft deleted.'); PAGES.Drafting(); });
+  $$('[data-ddel]').forEach(b => b.onclick = async () => { const d = D.drafts.find(x => x.id === b.dataset.ddel); D.drafts = D.drafts.filter(x => x.id !== b.dataset.ddel); await saveD('drafts'); if (d && d.word) call('deleteFile', { fid: d.word.fid }).catch(() => {}); toast('Draft deleted.'); PAGES.Drafting(); });
 };
-function templateModal(text) {
-  const m = modal(`<h2>My own template</h2><div class="grid g2"><div><label>Name *</label><input id="tm2_name"></div><div><label>Category</label><input id="tm2_cat" value="My templates"></div></div>
+function templateModal(text, edit) {
+  const m = modal(`<h2>My own template</h2><div class="grid g2"><div><label>Name *</label><input id="tm2_name" value="${esc(edit ? edit.name : '')}"></div><div><label>Category</label><input id="tm2_cat" value="${esc(edit ? edit.cat : 'My templates')}"></div></div>
    <label>Text * <span class="small muted">Use {{client_name}}, {{case_title}}, {{court}}, {{case_no}}, {{next_date}}, {{adv_name}}, {{today}} and others. Any new {{word}} becomes a field to fill. Lines starting with "# " are centred headings.</span></label>
    <textarea id="tm2_body" rows="14">${esc(text || '')}</textarea><div class="err" id="tm2_err"></div><div class="flex end mt14"><button class="btn ghost" data-x>Cancel</button><button class="btn" id="tm2_go">Save template</button></div>`);
   m.querySelector('.card').classList.add('mwide');
   m.querySelector('#tm2_go').onclick = async () => {
     const name = $('#tm2_name').value.trim(), body = $('#tm2_body').value; if (!name || !body.trim()) return $('#tm2_err').textContent = 'Name and text are needed.';
     const known = new Set(Object.keys(autoValues())); const extra = [...new Set([...body.matchAll(/\{\{([a-z_]+?)(?:_numbered)?\}\}/g)].map(x => x[1]))].filter(k => !known.has(k));
-    D.templates.push({ id: 'my-' + uid(), name, cat: $('#tm2_cat').value.trim() || 'My templates', body, fields: extra.map(k => [k, k.replace(/_/g, ' '), '']) });
+    const o = { id: edit ? edit.id : 'my-' + uid(), name, cat: $('#tm2_cat').value.trim() || 'My templates', body, fields: extra.map(k => [k, k.replace(/_/g, ' '), '']) };
+    if (edit) D.templates[D.templates.findIndex(x => x.id === edit.id)] = o; else D.templates.push(o);
     await saveD('templates'); m.close(); toast('Template saved.'); redraw();
   };
 }
-function draftEditor(V) {
-  const draft = V.draft ? D.drafts.find(d => d.id === V.draft) : null;
-  const tpl = allTemplates().find(t => t.id === (draft ? draft.tpl : V.tpl)) || { id: 'blank', name: 'Blank', fields: [], body: '' };
-  const st = { client_id: draft ? draft.client_id : (V.client || ''), case_id: draft ? draft.case_id : (V.case || ''), fields: draft ? { ...(draft.fields || {}) } : {} };
-  const clientsSorted = [...D.clients].sort((a, b) => a.name.localeCompare(b.name));
-  page(`<div class="top"><div><a id="de_back">&larr; Drafting</a><h1 class="mt8">${esc(draft ? draft.title : tpl.name)}</h1><div class="muted">Choose the client and case; the draft fills itself. You can edit every word on the right.</div></div>
-    <div class="flex wrap"><button class="btn ghost" id="de_ai">Improve wording (AI)</button><button class="btn ghost" id="de_prev">Preview</button><button class="btn ghost" id="de_word">Word</button><button class="btn ghost" id="de_pdf">PDF</button><button class="btn ghost" id="de_keep">Keep in client's documents</button><button class="btn" id="de_save">Save draft</button></div></div>
-   <div class="dedit"><div class="card"><h2>Details</h2><label>Client</label><select id="de_client"><option value="">Select client</option>${clientsSorted.map(c => `<option value="${c.id}" ${c.id === st.client_id ? 'selected' : ''}>${esc(c.code + ' · ' + c.name)}</option>`).join('')}</select>
-     <label>Case</label><select id="de_case"></select>
-     ${tpl.fields.map(([k, label, def]) => `<label>${esc(label)}</label>${/one per line/i.test(label) ? `<textarea data-fk="${esc(k)}" rows="4">${esc(st.fields[k] ?? def)}</textarea>` : `<input data-fk="${esc(k)}" value="${esc(st.fields[k] ?? def)}">`}`).join('')}
-     <button class="btn ghost sm mt14" id="de_fill">Fill the text again from these details</button><div class="small muted mt8">This replaces your edits on the right.</div></div>
-    <div class="card"><div class="flex between"><h2 class="nomb">Text</h2><span class="small muted">Lines starting with "# " print centred and bold</span></div><textarea id="de_text" rows="32" class="mono-ish">${esc(draft ? draft.text : '')}</textarea></div></div>`);
-  const fillCases = () => { $('#de_case').innerHTML = '<option value="">No case</option>' + D.cases.filter(k => k.client_id === $('#de_client').value).map(k => `<option value="${k.id}" ${k.id === st.case_id ? 'selected' : ''}>${esc(k.code + ' · ' + caseTitle(k))}</option>`).join(''); };
-  const vals = () => { const v = autoValues(clientById($('#de_client').value), caseById($('#de_case').value)); const fv = {}; $$('[data-fk]').forEach(i => fv[i.dataset.fk] = fillTemplate(i.value, v).trim()); return { ...v, ...fv }; };
-  const fill = () => { $('#de_text').value = fillTemplate(tpl.body, vals()).replace(/\n{3,}/g, '\n\n'); };
-  fillCases(); if (!draft) fill();
-  $('#de_client').onchange = () => { fillCases(); fill(); }; $('#de_case').onchange = fill;
-  $('#de_fill').onclick = fill;
-  const title = () => `${tpl.name}${clientById($('#de_client').value) ? ' - ' + clientById($('#de_client').value).name : ''}`;
-  const save = async silent => { const now = new Date().toISOString(); const fields = {}; $$('[data-fk]').forEach(i => fields[i.dataset.fk] = i.value);
-    const o = { id: draft ? draft.id : (V.newId || (V.newId = uid())), tpl: tpl.id, tname: tpl.name, title: title(), client_id: $('#de_client').value, case_id: $('#de_case').value, fields, text: $('#de_text').value, created: draft ? draft.created : now, updated: now };
-    const i = D.drafts.findIndex(d => d.id === o.id); if (i >= 0) D.drafts[i] = o; else D.drafts.push(o); await saveD('drafts'); if (!silent) toast('Draft saved.'); return o; };
-  $('#de_back').onclick = () => { S.dv = { mode: 'list', tab: draft ? 'My drafts' : 'Templates', q: '', cat: '' }; PAGES.Drafting(); };
-  $('#de_save').onclick = () => save();
-  const fname = () => title().replace(/[\\/:*?"<>|]/g, '_');
-  $('#de_prev').onclick = async () => { const r = await call('makePdf', { html: draftHtml($('#de_text').value, title()), filename: fname(), mode: 'preview' }); openViewer([{ ...r.preview, title: title() }]); };
-  $('#de_pdf').onclick = async () => { await save(true); const r = await call('makePdf', { html: draftHtml($('#de_text').value, title()), filename: fname(), mode: 'save' }); if (r.saved) toast('PDF saved.'); };
-  $('#de_word').onclick = async () => { await save(true); const r = await call('makeDocx', { blocks: draftBlocks($('#de_text').value), filename: fname(), mode: 'save' }); if (r.saved) toast('Word file saved.'); };
-  $('#de_keep').onclick = () => {
-    const cid = $('#de_client').value; if (!cid) return toast('Choose the client first.');
-    const m = modal(`<h2>Keep in client's documents</h2><div class="grid g2"><div><label>Format</label><select id="dk_fmt"><option>PDF</option><option>Word</option></select></div><div><label>Group</label><select id="dk_grp">${opts(L('doc_groups'), docGroupFor(tpl.cat === 'Notices & letters' ? 'Notices & Letters' : 'Court Filings'))}</select></div></div>
-      <label class="check mt14"><input type="checkbox" id="dk_sign"> Sign it after saving (PDF only)</label><div class="flex end mt14"><button class="btn" id="dk_go">Save</button></div>`);
-    m.querySelector('#dk_go').onclick = async () => { await save(true); const pdf = $('#dk_fmt').value === 'PDF';
-      const r = pdf ? await call('makePdf', { html: draftHtml($('#de_text').value, title()), filename: fname(), mode: 'store' }) : await call('makeDocx', { blocks: draftBlocks($('#de_text').value), filename: fname(), mode: 'store' });
-      const doc = { id: uid(), client_id: cid, case_id: $('#de_case').value || null, group: $('#dk_grp').value, name: tpl.name, date: todayISO(), status: 'Received', note: 'Drafted in Mitakshara', files: [r.file], created: new Date().toISOString() };
-      D.documents.push(doc); await saveD('documents'); const sign = pdf && $('#dk_sign').checked; m.close(); toast('Saved in documents.');
-      if (sign) window.signFile({ ...r.file, title: doc.name, docId: doc.id }, f2 => openViewer([f2])); };
-  };
-  $('#de_ai').onclick = async () => { const b = $('#de_ai'); const done = busy(b, 'Improving...'); try { const r = await call('aiRun', { task: 'polish', text: $('#de_text').value });
-      const m = modal(`<h2>Improved wording</h2><div class="small muted">Check every fact before using. Nothing changes until you press Use this.</div><textarea id="ai_pol" rows="18">${esc(r.text)}</textarea><div class="flex end mt14"><button class="btn ghost" data-x>Keep mine</button><button class="btn" id="ai_use">Use this</button></div>`);
-      m.querySelector('.card').classList.add('mwide'); m.querySelector('#ai_use').onclick = () => { $('#de_text').value = $('#ai_pol').value; m.close(); }; } catch (e) { toast(e.message); } done(); };
-}
+// draftEditor() lives in word.js (Word page + plain text)
 
 /* ===================== Law Library ===================== */
 S.lv = { tab: 'Updates', q: '', src: '', show: 'new', kind: '', rq: '' };

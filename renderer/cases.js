@@ -121,7 +121,7 @@ PAGES.Cases = async () => {
 
 /* ---------- new / edit case ---------- */
 function caseForm(id, presetClient) {
-  if (!D.clients.length) { page(`<div class="top"><div><a id="kf_back">&larr; Cases</a><h1 class="mt8">New case</h1></div></div><div class="card empty"><b>Add a client first.</b><div class="muted">Every case belongs to a client.</div><button class="btn mt14" id="kf_cl">Add client</button></div>`);
+  if (!D.clients.length) { page(`<div class="top"><div><button class="backbtn" id="kf_back">${svg('<path d="M15 6l-6 6 6 6"/>', 16)} Cases</button><h1 class="mt8">New case</h1></div></div><div class="card empty"><b>Add a client first.</b><div class="muted">Every case belongs to a client.</div><button class="btn mt14" id="kf_cl">Add client</button></div>`);
     $('#kf_back').onclick = () => { S.kv = { mode: 'list' }; PAGES.Cases(); }; $('#kf_cl').onclick = () => { S.tab = 'Clients'; S.cv = { mode: 'form' }; shellView(); }; return; }
   const cs = id ? JSON.parse(JSON.stringify(caseById(id))) : { client_id: presetClient || '', category: 'Criminal', our_side: '', status: 'Active', stage: 'Filing', lead: 'me' };
   const v = k => esc(cs[k] ?? '');
@@ -129,7 +129,7 @@ function caseForm(id, presetClient) {
   const types = [...new Set([...L('case_types'), ...D.cases.map(c => c.case_type).filter(Boolean)])];
   const clientsSorted = [...D.clients].sort((a, b) => a.name.localeCompare(b.name));
   const thisYear = new Date().getFullYear();
-  page(`<div class="top"><div><a id="kf_back">&larr; ${id ? 'Back to case' : 'Cases'}</a><h1 class="mt8">${id ? 'Edit case <span class="codechip mono">' + esc(cs.code) + '</span>' : 'New case'}</h1><div class="muted">Fields marked * are needed. The case code is made automatically from the client code.</div></div>
+  page(`<div class="top"><div><button class="backbtn" id="kf_back">${svg('<path d="M15 6l-6 6 6 6"/>', 16)} ${id ? 'Back to case' : 'Cases'}</button><h1 class="mt8">${id ? 'Edit case <span class="codechip mono">' + esc(cs.code) + '</span>' : 'New case'}</h1><div class="muted">Fields marked * are needed. The case code is made automatically from the client code.</div></div>
     <div class="flex"><button class="btn ghost" id="kf_cancel">Cancel</button><button class="btn" id="kf_save">Save case</button></div></div>
    <div class="formgrid">
     <section class="card"><h2>1. Client and type</h2><div class="g4">
@@ -272,7 +272,7 @@ function caseDetail(id) {
           <div class="small muted mt8">Checklist: ${ckProgress(h).ready} of ${ckProgress(h).need} ready</div>`}</div></div>`; }).join('')}</div>` : '<div class="card empty"><b>No dates yet.</b><div class="muted">Add the first hearing date.</div></div>'}`;
   }
   if (T === 'Documents') body = docsTab(cl, caseDocsOf(id), id);
-  page(`<div class="top"><div><a id="kd_back">&larr; ${S.kv.from === 'client' ? 'Back to client' : 'All cases'}</a><h1 class="mt8">${esc(caseTitle(cs))} <span class="codechip mono">${esc(cs.code)}</span> ${cs.status === 'Completed' ? '<span class="tag ok">Completed</span>' : ''}</h1>
+  page(`<div class="top"><div><button class="backbtn" id="kd_back">${svg('<path d="M15 6l-6 6 6 6"/>', 16)} ${S.kv.from === 'client' ? 'Back to client' : 'All cases'}</button><h1 class="mt8">${esc(caseTitle(cs))} <span class="codechip mono">${esc(cs.code)}</span> ${cs.status === 'Completed' ? '<span class="tag ok">Completed</span>' : ''}</h1>
      <div class="muted">${esc([cl.name, cs.case_type, courtOf(cs), cs.case_no ? 'No. ' + cs.case_no + (cs.case_year ? '/' + cs.case_year : '') : ''].filter(Boolean).join(' · '))}</div></div>
     <div class="flex"><button class="btn ghost" id="kd_label">Print file label</button>${cs.status !== 'Completed' ? '<button class="btn ghost" id="kd_close">Close case</button>' : ''}<button class="btn ghost" id="kd_del">Delete</button><button class="btn" id="kd_edit">Edit case</button></div></div>
    <div class="tabs">${['Overview', 'Hearings', 'Documents'].map(t => `<button class="${t === T ? 'on' : ''}" data-ktab="${t}">${t} ${t === 'Hearings' ? `<span class="cnt">${hs.length}</span>` : t === 'Documents' ? `<span class="cnt">${I.docs.length}</span>` : ''}</button>`).join('')}</div>${body}`);

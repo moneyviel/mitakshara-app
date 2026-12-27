@@ -184,7 +184,7 @@ function clientForm(id, draft) {
   const v = k => esc(c[k] ?? '');
   const a = (k, which = 'addr') => esc((c[which] || {})[k] ?? '');
   const org = isOrg(c.type);
-  page(`<div class="top"><div><a id="f_back">&larr; ${id ? 'Back to client' : 'All clients'}</a><h1 class="mt8">${id ? 'Edit client' : 'Add client'}</h1><div class="muted">Fields marked * are needed. The rest can be added later.</div></div>
+  page(`<div class="top"><div><button class="backbtn" id="f_back">${svg('<path d="M15 6l-6 6 6 6"/>', 16)} ${id ? 'Back to client' : 'All clients'}</button><h1 class="mt8">${id ? 'Edit client' : 'Add client'}</h1><div class="muted">Fields marked * are needed. The rest can be added later.</div></div>
     <div class="flex"><button class="btn ghost" id="f_cancel">Cancel</button><button class="btn" id="f_save">Save client</button></div></div>
    <div class="formgrid">
     <section class="card"><h2>1. Client type</h2><div class="seg" id="f_type">${L('client_types').map(t => `<button type="button" class="${t === c.type ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></section>
@@ -367,7 +367,7 @@ function clientDetail(id) {
       <div class="card"><h2>Documents</h2><div class="row"><span>${docs.length} document${docs.length === 1 ? '' : 's'}</span>${pend.length ? `<span class="tag warn">${pend.length} pending</span>` : '<span class="tag ok">Nothing pending</span>'}</div>${pend.map(d => `<div class="row small"><span>${esc(d.name)}</span><span class="muted">${esc(d.group)}</span></div>`).join('')}<button class="btn ghost sm mt8" data-tab2="Documents">Open documents</button></div></div></div>`;
   if (T === 'Documents') body = docsTab(c, docs);
   if (T === 'Active cases' || T === 'Case history') body = `<div class="card soon"><h2>${T === 'Active cases' ? 'Active cases' : 'Completed cases'} come in Stage 3</h2><div class="muted">Each case will get its own case code linked to this client code (for example ${esc(c.code || 'C26-0001')}/01), with hearings, checklists, outcomes and insights.</div></div>`;
-  page(`<div class="top"><div><a id="cd_back">&larr; All clients</a><h1 class="mt8">${esc(c.name)} <span class="codechip mono">${esc(c.code || '')}</span> ${c.status === 'Inactive' ? '<span class="tag warn">Inactive</span>' : ''}</h1>
+  page(`<div class="top"><div><button class="backbtn" id="cd_back">${svg('<path d="M15 6l-6 6 6 6"/>', 16)} All clients</button><h1 class="mt8">${esc(c.name)} <span class="codechip mono">${esc(c.code || '')}</span> ${c.status === 'Inactive' ? '<span class="tag warn">Inactive</span>' : ''}</h1>
      <div class="muted">${esc([isOrg(c.type) ? c.type : '', c.mobile, [cityOf(c), stateOf(c)].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}</div></div>
     <div class="flex"><button class="btn ghost" id="cd_status">${c.status === 'Inactive' ? 'Mark active' : 'Mark inactive'}</button><button class="btn ghost" id="cd_del">Delete</button><button class="btn" id="cd_edit">Edit client</button></div></div>
    <div class="tabs">${['Overview', 'Documents', 'Active cases', 'Case history'].map(t => `<button class="${t === T ? 'on' : ''}" data-tab2="${t}">${t}${t === 'Documents' ? ` <span class="cnt">${docs.length}</span>` : ''}</button>`).join('')}</div>${body}`);
@@ -468,7 +468,7 @@ function allDocs() {
     .sort((a, b) => (b.created || '').localeCompare(a.created || ''));
   const counts = s => D.documents.filter(d => d.status === s).length;
   const clientsUsed = D.clients.filter(c => D.documents.some(d => d.client_id === c.id)).sort((a, b) => a.name.localeCompare(b.name));
-  page(`<div class="top"><div><a id="ad_back">&larr; Clients</a><h1 class="mt8">All documents</h1><div class="muted">Every document of every client, newest first. Click a file to read it here.</div></div></div>
+  page(`<div class="top"><div><button class="backbtn" id="ad_back">${svg('<path d="M15 6l-6 6 6 6"/>', 16)} Clients</button><h1 class="mt8">All documents</h1><div class="muted">Every document of every client, newest first. Click a file to read it here.</div></div></div>
    <div class="kpis k4">${[['', 'All documents', D.documents.length], ['Received', 'Received', counts('Received')], ['Pending', 'Pending', counts('Pending')], ['Not required', 'Not required', counts('Not required')]].map(([k, t, n]) => `<button class="card kpi ${F.status === k ? 'on' : ''}" data-ads="${k}"><div class="muted small">${t}</div><div class="v">${n}</div></button>`).join('')}</div>
    <div class="card mb14"><div class="filters"><div class="span2"><label>Search</label><input id="ad_q" value="${esc(F.q)}" placeholder="Document, client, client code, case code, file name"></div>
     <div><label>Client</label><select id="ad_client"><option value="">All clients</option>${clientsUsed.map(c => `<option value="${c.id}" ${F.client === c.id ? 'selected' : ''}>${esc(c.code + ' · ' + c.name)}</option>`).join('')}</select></div>
@@ -517,7 +517,7 @@ PAGES.Today = async () => {
 const _settings = PAGES.Settings;
 PAGES.Settings = async () => {
   await loadD(); await _settings();
-  const card = document.createElement('div'); card.className = 'card mt14';
+  const card = document.createElement('div'); card.className = 'card mt14'; card.id = 'set_lists';
   const draw = () => {
     card.innerHTML = `<h2>Lists used in dropdowns</h2><div class="muted small mb14">Add or remove options. Changes apply everywhere straight away. Removing an option does not change records that already use it.</div>
      <div class="grid g3">${Object.entries(LIST_LABELS).map(([k, t]) => `<div><h3>${t}</h3><div class="chips">${L(k).map((o, i) => `<span class="lchip">${esc(o)}<button data-lrm="${k}" data-i="${i}" title="Remove">&times;</button></span>`).join('')}</div>
@@ -530,7 +530,7 @@ PAGES.Settings = async () => {
     card.querySelector('#l_reset').onclick = async () => { D.lists = { ...DEFAULT_LISTS }; await call('setData', { key: 'lists', value: {} }); toast('Original lists restored.'); draw(); };
   };
   draw(); $('#page').appendChild(card);
-  const src = document.createElement('div'); src.className = 'small muted mt14';
+  const src = document.createElement('div'); src.className = 'small muted mt14'; src.id = 'set_pin';
   src.textContent = 'PIN code data: ' + (await call('pinSource')) + '. Works offline.';
   $('#page').appendChild(src);
 };

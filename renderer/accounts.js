@@ -276,7 +276,7 @@ function practiceModal() {
 function invoiceForm(id, presetClient, presetCase) {
   const inv = id ? JSON.parse(JSON.stringify(D.invoices.find(i => i.id === id))) : { client_id: presetClient || '', case_id: presetCase || '', date: todayISO(), due_date: addDays(todayISO(), 15), gst_mode: '', doc_type: '', sac: '998212', lines: [{ desc: 'Professional fee', kind: 'fee', amount: '' }], style: D.practice.style || 'Classic' };
   const clientsSorted = [...D.clients].sort((a, b) => a.name.localeCompare(b.name));
-  page(`<div class="top"><div><a id="if_back">&larr; Accounts</a><h1 class="mt8">${id ? 'Edit bill ' + esc(inv.no) : 'New bill'}</h1><div class="muted">Choose how GST applies; the wording and tax lines follow automatically.</div></div>
+  page(`<div class="top"><div><button class="backbtn" id="if_back">${svg('<path d="M15 6l-6 6 6 6"/>', 16)} Accounts</button><h1 class="mt8">${id ? 'Edit bill ' + esc(inv.no) : 'New bill'}</h1><div class="muted">Choose how GST applies; the wording and tax lines follow automatically.</div></div>
     <div class="flex"><button class="btn ghost" id="if_prev">Preview</button><button class="btn" id="if_save">Save bill</button></div></div>
    <div class="formgrid"><section class="card"><h2>1. Client and matter</h2><div class="g4">
      <div class="span2"><label>Client *</label><select id="i_client"><option value="">Select client</option>${clientsSorted.map(c => `<option value="${c.id}" ${c.id === inv.client_id ? 'selected' : ''}>${esc(c.code + ' · ' + c.name)} (${esc(c.type)})</option>`).join('')}</select></div>

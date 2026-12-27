@@ -85,7 +85,7 @@ function popMenu(anchor, items) {
   const m = document.createElement('div'); m.className = 'popmenu'; m.style.zIndex = ++topZ;
   m.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : `<button data-i="${i}">${it.icon ? svg(it.icon, 16) : ''}<span>${esc(it.t)}</span>${it.k ? `<kbd>${esc(it.k)}</kbd>` : ''}${it.n ? `<b class="pm-n">${it.n}</b>` : ''}</button>`).join('');
   document.body.appendChild(m);
-  const r = anchor.getBoundingClientRect(); m.style.top = (r.bottom + 6) + 'px'; m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth)) + 'px';
+  const r = anchor.getBoundingClientRect(); m.style.top = (r.bottom + 6 + m.offsetHeight > innerHeight - 8 && r.top - 6 - m.offsetHeight > 8 ? r.top - 6 - m.offsetHeight : Math.min(r.bottom + 6, Math.max(8, innerHeight - m.offsetHeight - 8))) + 'px'; m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth)) + 'px';
   m.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { m.remove(); items[+b.dataset.i].go(); });
   setTimeout(() => document.addEventListener('mousedown', function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', off); } }), 0);
 }
