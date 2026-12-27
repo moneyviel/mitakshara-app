@@ -115,33 +115,31 @@ const WISDOM_KIND = { q: 'Words of the law', w: 'Words to live by', m: 'Legal ma
 (() => { if (typeof WISDOM_MORE === 'undefined') return; const seen = new Set(WISDOM.map(w => w.t.toLowerCase().replace(/[^a-z0-9]/g, '')));
   for (const w of WISDOM_MORE) { const k = w.t.toLowerCase().replace(/[^a-z0-9]/g, ''); if (!seen.has(k)) { seen.add(k); WISDOM.push(w); } } })();
 
-/* the panel shown on the sign-in screen while Mitakshara is locked */
-function wisdomPanel(holder) {
+/* the panel shown on the sign-in screen while Mitakshara is locked: one item, picked at random for every lock
+   (an "On this day" item comes first when it matches today), and it stays until the app is opened again.
+   The last few hundred items shown are remembered so the same one does not come back soon. */
+function wisdomPick() {
   const now = new Date(), md = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const today = WISDOM.filter(w => w.k === 'd' && w.d === md), rest = WISDOM.filter(w => w.k !== 'd');
-  for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
-  const list = [...today, ...rest]; let i = 0, timer = null;
-  const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  holder.innerHTML = `<div class="wz-top"><div class="wz-mark">${MARK_SVG}</div><div><div class="wz-name">Mitakshara</div><div class="wz-by-zv">by <b>ZyroViel</b></div><div class="wz-hi">मिताक्षरा</div></div></div>
-    <div class="wz-card" aria-live="polite"><div class="wz-kind"></div><blockquote class="wz-text"></blockquote><div class="wz-by"></div><div class="wz-src"></div></div>
-    <div class="wz-nav"><button type="button" class="wz-btn" data-wz="-1" aria-label="Previous">&#8249;</button><span class="wz-count"></span><button type="button" class="wz-btn" data-wz="1" aria-label="Next">&#8250;</button></div>
-    <div class="wz-foot">Mitakshara by ZyroViel \u00B7 locked to keep your clients' files private. \u00A9 2026 ZyroViel. All rights reserved.</div>`;
-  const card = holder.querySelector('.wz-card');
-  const draw = () => {
-    const w = list[i];
-    card.classList.remove('wz-in'); void card.offsetWidth; if (!still) card.classList.add('wz-in');
-    holder.querySelector('.wz-kind').textContent = WISDOM_KIND[w.k];
-    holder.querySelector('.wz-text').textContent = (w.k === 'q' || w.k === 'w') ? `\u201C${w.t}\u201D` : w.t;
-    holder.querySelector('.wz-text').className = 'wz-text' + (w.t.length > 150 ? ' long' : '');
-    holder.querySelector('.wz-by').textContent = w.k === 'q' || w.k === 'w' || w.k === 'm' ? `\u2014 ${w.by}` : '';
-    holder.querySelector('.wz-src').textContent = w.src || '';
-    holder.querySelector('.wz-count').textContent = `${(i + 1).toLocaleString("en-IN")} of ${list.length.toLocaleString("en-IN")}`;
-  };
-  const go = d => { i = (i + d + list.length) % list.length; draw(); };
-  const start = () => { clearInterval(timer); if (!still) timer = setInterval(() => { if (!document.body.contains(holder)) return clearInterval(timer); go(1); }, 14000); };
-  holder.querySelectorAll('[data-wz]').forEach(b => b.onclick = () => { go(+b.dataset.wz); start(); });
-  holder.onmouseenter = () => clearInterval(timer); holder.onmouseleave = start;
-  draw(); start();
+  let seen = []; try { seen = JSON.parse(localStorage.getItem('mk_wz_seen') || '[]'); if (!Array.isArray(seen)) seen = []; } catch { seen = []; }
+  const key = w => w.t.slice(0, 40);
+  const today = WISDOM.filter(w => w.k === 'd' && w.d === md && !seen.includes(key(w)));
+  let pool = today.length ? today : WISDOM.filter(w => w.k !== 'd' && !seen.includes(key(w)));
+  if (!pool.length) { seen = []; pool = WISDOM.filter(w => w.k !== 'd'); }
+  const w = pool[Math.floor(Math.random() * pool.length)];
+  seen.push(key(w)); if (seen.length > 400) seen = seen.slice(-400);
+  try { localStorage.setItem('mk_wz_seen', JSON.stringify(seen)); } catch {}
+  return w;
+}
+let WZ_NOW = null; // the item for this lock: kept while the sign-in screen redraws, a new one after the next sign-in
+function wisdomPanel(holder) {
+  const w = WZ_NOW || (WZ_NOW = wisdomPick());
+  holder.innerHTML = `<div class="wz-top"><div class="wz-mark">${MARK_SVG}</div><div class="wz-names"><div class="wz-name">Mitakshara</div><div class="wz-hi">मिताक्षरा</div><div class="wz-by-zv">by <b>ZyroViel</b></div></div></div>
+    <div class="wz-card wz-in"><div class="wz-kind"></div><blockquote class="wz-text"></blockquote><div class="wz-by"></div><div class="wz-src"></div></div>
+    <div class="wz-foot">Mitakshara by ZyroViel · locked to keep your clients' files private.<br>© 2026 ZyroViel. All rights reserved.</div>`;
+  holder.querySelector('.wz-kind').textContent = WISDOM_KIND[w.k];
+  const t = holder.querySelector('.wz-text'); t.textContent = (w.k === 'q' || w.k === 'w') ? `“${w.t}”` : w.t; if (w.t.length > 150) t.classList.add('long');
+  holder.querySelector('.wz-by').textContent = w.k === 'q' || w.k === 'w' || w.k === 'm' ? `— ${w.by}` : '';
+  holder.querySelector('.wz-src').textContent = w.src || '';
 }
 
 /* the sign-in screen after a lock shows the wisdom panel in place of the usual welcome text */
@@ -152,4 +150,6 @@ function wisdomPanel(holder) {
     const b = document.querySelector('.entry .brand'); if (b) { b.classList.add('wz'); wisdomPanel(b); }
     return r;
   };
+  const prevShell = shellView;
+  shellView = function () { WZ_NOW = null; return prevShell.apply(this, arguments); };
 })();

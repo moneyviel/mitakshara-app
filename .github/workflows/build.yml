@@ -81,15 +81,23 @@ jobs:
           $exe = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Mitakshara.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
           if (!$exe) { "Installed app not found"; Get-ChildItem "$env:LOCALAPPDATA\Programs" -ErrorAction SilentlyContinue; exit 1 }
           "Installed at $exe"
-          function WaitNew($old, $secs) { for ($i = 0; $i -lt $secs; $i++) { Start-Sleep 1; $n = Get-Process Mitakshara -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old -and $_.Path -eq $exe }; if ($n) { return $n[0] } }; return $null }
+          function WaitNew($old, $secs) { for ($i = 0; $i -lt $secs; $i++) { Start-Sleep 1; $n = Get-Process Mitakshara -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old -and $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 }; if ($n) { return $n[0] } }; return $null }
           # 1) the way the app updates (v0.8.3+): with Mitakshara open, the installer runs silently with --force-run,
           #    closes it, installs and opens it again (no command-prompt helper, so no windows)
           $app = Start-Process -FilePath $exe -PassThru; Start-Sleep 12
-          Start-Process -FilePath $setup -ArgumentList '/S','--force-run','--updated' | Out-Null
-          Start-Sleep 1; if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+          # started hidden, the way the app starts it; the installer itself must close the running app
+          Start-Process -FilePath $setup -ArgumentList '/S','--force-run','--updated' -WindowStyle Hidden | Out-Null
           WaitInstall
           $n = WaitNew $app.Id 120
           if ($n) { "App way: Mitakshara opened again after the update (pid $($n.Id))" } else { "App way: Mitakshara did NOT open again"; exit 1 }
+          # opening Mitakshara again while it runs must bring its window up, never leave it hidden
+          Start-Process -FilePath $exe | Out-Null; Start-Sleep 5
+          if ((Get-Process Mitakshara | Where-Object { $_.MainWindowHandle -ne 0 })) { "Second open: window is visible" } else { "Second open: no visible window"; exit 1 }
+          Get-Process Mitakshara -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
+          # started hidden by another program: the window must still appear
+          Start-Process -FilePath $exe -WindowStyle Hidden | Out-Null
+          $h = WaitNew 0 40
+          if ($h) { "Hidden start: window is visible" } else { "Hidden start: window stayed hidden"; exit 1 }
           Get-Process Mitakshara -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
           # 2) the old way (updates started from v0.6.0): installer run with /S --force-run must reopen the app
           Start-Process -FilePath $setup -ArgumentList '/S','--force-run' | Out-Null; WaitInstall

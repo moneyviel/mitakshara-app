@@ -42,7 +42,7 @@ module.exports = function (c) {
       if (plat === 'win32') {
         // The installer itself does it all, with no window: it closes Mitakshara, installs, and opens it again
         // (--force-run; see build/installer.nsh). No command-prompt helper, so no black windows on the screen.
-        spawn(downloaded, ['/S', '--force-run', '--updated'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+        spawn(downloaded, ['/S', '--force-run', '--updated'], { detached: true, stdio: 'ignore' }).unref(); // not windowsHide: a hidden start would pass on to the reopened app
         setTimeout(() => app.quit(), 300); setTimeout(() => app.exit(0), 5000); return true;
       }
       if (plat === 'darwin') {

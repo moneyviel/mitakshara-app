@@ -98,7 +98,11 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-  win.once('ready-to-show', () => { win.maximize(); win.show(); }); // always open full-size
+  // always open full-size and always visible. Windows ignores the first "show" when the app was started hidden
+  // (for example by the silent updater), so show it again a moment later, and also if the page never reports ready.
+  const reveal = () => { if (!win || win.isDestroyed()) return; if (!win.isVisible()) win.show(); if (!win.isMaximized()) win.maximize(); if (win.isMinimized()) win.restore(); win.focus(); };
+  win.once('ready-to-show', () => { win.show(); win.maximize(); setTimeout(reveal, 400); setTimeout(reveal, 1500); });
+  setTimeout(reveal, 8000);
   // never navigate away from the app, never open new windows inside it
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
@@ -361,7 +365,8 @@ app.whenReady().then(() => {
   // quiet licence check when online
   setTimeout(async () => { try { const s = await licence.status(); if (s.valid && s.needsRefresh) { const r = await licence.refresh(); if (r.ended && win) win.webContents.send('licence-ended', r.ended); if (r.updateRequired) lockNow('update'); } } catch {} }, 5000);
 });
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+// opening Mitakshara again always brings the window to the front, even if it was somehow hidden
+app.on('second-instance', () => { if (!app.isReady()) return; if (!win || win.isDestroyed()) return createWindow(); if (!win.isVisible()) win.show(); if (win.isMinimized()) win.restore(); win.maximize(); win.focus(); });
 app.on('window-all-closed', () => { wipeTemp(); if (vault) vault.lock(); app.quit(); });
 app.on('will-quit', wipeTemp);
 app.on('web-contents-created', (_e, wc) => { wc.on('will-attach-webview', ev => ev.preventDefault()); });
