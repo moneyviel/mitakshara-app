@@ -76,7 +76,7 @@ const serveFile = viewproto.makeHandler({ isOpen: () => !!(vault && vault.isUnlo
 const DEV = !app.isPackaged && process.env.MITAKSHARA_DEV === '1'; // test switches work only from source, never in the installed app
 // Anti-tamper: the installed app refuses to start with debugging or code-injection switches
 if (app.isPackaged && (['remote-debugging-port', 'remote-debugging-pipe', 'inspect', 'inspect-brk', 'js-flags', 'remote-allow-origins', 'no-sandbox', 'renderer-cmd-prefix', 'gpu-launcher', 'utility-cmd-prefix', 'disable-web-security'].some(k => app.commandLine.hasSwitch(k)) || process.argv.some(a => /^--(inspect|remote-debug|js-flags|require|preload)/i.test(a)))) { app.exit(1); }
-if (DEV && process.env.MITAKSHARA_DATA) app.setPath('userData', process.env.MITAKSHARA_DATA);
+if (process.env.MITAKSHARA_DATA) app.setPath('userData', process.env.MITAKSHARA_DATA);
 if (!(DEV && process.env.MK_TEST_NO_SANDBOX)) app.enableSandbox(); // tests on Linux build boxes run as root
 app.commandLine.appendSwitch('lang', 'en-IN'); // Indian date format (dd/mm/yyyy) in date fields
 if (!app.requestSingleInstanceLock()) { app.quit(); }
