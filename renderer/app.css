@@ -33,7 +33,7 @@ label{display:block;font-size:12.5px;color:var(--muted);margin:12px 0 4px}
 .entry{min-height:calc(100vh - 46px);display:grid;grid-template-columns:minmax(320px,42%) 1fr}
 .brand{background:var(--navy);color:#fff;padding:48px 44px;display:flex;flex-direction:column;justify-content:space-between}
 .brand .logo{display:flex;align-items:center;gap:12px;font-size:22px;font-weight:700;letter-spacing:.3px}
-.mark{width:42px;height:42px;border-radius:10px;background:var(--gold);color:var(--navy);display:flex;align-items:center;justify-content:center;font:700 22px Georgia,serif}
+.mark{width:42px;height:42px;display:flex;align-items:center;justify-content:center;flex:none}.mark .mkmark{width:100%;height:100%;display:block}
 .brand h2{color:#fff;font:600 30px/1.25 Georgia,serif;margin:0 0 12px}
 .brand p{color:#C9D3DE;margin:0;max-width:420px}
 .brand ul{color:#C9D3DE;padding-left:18px;margin:16px 0 0}

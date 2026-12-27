@@ -22,9 +22,9 @@ S.collapsed = false;
 function renderTB(full) {
   const tb = $('#tb'); if (!tb) return;
   tb.className = 'tb ' + (PLAT === 'darwin' ? 'mac' : 'win');
-  if (!full) { tb.innerHTML = `<div class="tb-brand"><span class="mark sm">M</span>Mitakshara</div>`; return; }
+  if (!full) { tb.innerHTML = `<div class="tb-brand"><span class="mark sm">${MARK_SVG}</span>Mitakshara</div>`; return; }
   const p = S.status.vault.profile || {}; const ini = (p.name || 'M').split(' ').map(x => x[0]).slice(0, 2).join('').toUpperCase();
-  tb.innerHTML = `<div class="tb-brand"><span class="mark sm">M</span>Mitakshara</div>
+  tb.innerHTML = `<div class="tb-brand"><span class="mark sm">${MARK_SVG}</span>Mitakshara</div>
     <button class="tb-search nodrag" id="tb_search">${svg(IC.search, 16)}<span>Search clients, cases, documents, bills…</span><kbd>${PLAT === 'darwin' ? '⌘' : 'Ctrl'} K</kbd></button>
     <div class="tb-right nodrag"><button class="tb-btn tb-upd hidden" id="tb_upd"></button><button class="tb-btn tb-new" id="tb_new">${svg(IC.plus, 16)} New</button>
      <button class="tb-btn tb-icon" id="tb_bell" title="Needs attention">${svg(IC.bell, 18)}<i class="tb-dot hidden" id="tb_dot"></i></button>

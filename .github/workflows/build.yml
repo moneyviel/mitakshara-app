@@ -78,14 +78,14 @@ jobs:
           if (!$exe) { "Installed app not found"; Get-ChildItem "$env:LOCALAPPDATA\Programs" -ErrorAction SilentlyContinue; exit 1 }
           "Installed at $exe"
           function WaitNew($old, $secs) { for ($i = 0; $i -lt $secs; $i++) { Start-Sleep 1; $n = Get-Process Mitakshara -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old -and $_.Path -eq $exe }; if ($n) { return $n[0] } }; return $null }
-          # 1) the new way (v0.6.1+): helper waits for the app to close, installs, reopens
+          # 1) the way the app updates (v0.8.3+): with Mitakshara open, the installer runs silently with --force-run,
+          #    closes it, installs and opens it again (no command-prompt helper, so no windows)
           $app = Start-Process -FilePath $exe -PassThru; Start-Sleep 12
-          $cmd = "$env:RUNNER_TEMP\mk-update.cmd"
-          node -e "const r=require('./main/relaunch.js');require('fs').writeFileSync(process.argv[1], r.windowsScript({pid:+process.argv[2],installer:process.argv[3],exe:process.argv[4],version:'9.9.9'}))" $cmd $app.Id $setup $exe
-          Start-Process -FilePath cmd.exe -ArgumentList '/d','/c',$cmd -WindowStyle Hidden
-          Start-Sleep 2; Stop-Process -Id $app.Id -Force
+          Start-Process -FilePath $setup -ArgumentList '/S','--force-run','--updated' | Out-Null
+          Start-Sleep 1; if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+          WaitInstall
           $n = WaitNew $app.Id 120
-          if ($n) { "New way: Mitakshara opened again after the update (pid $($n.Id))" } else { "New way: Mitakshara did NOT open again"; exit 1 }
+          if ($n) { "App way: Mitakshara opened again after the update (pid $($n.Id))" } else { "App way: Mitakshara did NOT open again"; exit 1 }
           Get-Process Mitakshara -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
           # 2) the old way (updates started from v0.6.0): installer run with /S --force-run must reopen the app
           Start-Process -FilePath $setup -ArgumentList '/S','--force-run' | Out-Null; WaitInstall

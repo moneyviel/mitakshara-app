@@ -36,7 +36,9 @@ function idBox(id) {
     <div class="barcode">${window.code128svg(id)}</div><div class="mono center bold navytext">${esc(id)}</div></div>`;
 }
 function wireCopy() { $$('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Copied.'); } catch { toast('Could not copy. Please select and copy the text.'); } }); }
-const BRAND = (title, text, list) => `<div class="brand"><div class="logo"><div class="mark">M</div>Mitakshara</div>
+/* the Mitakshara mark, "The Margin": lines of text with a brass rule and notes beside them */
+const MARK_SVG = '<svg class="mkmark" viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="28" fill="#F7F5F0"/><rect x="24" y="33" width="46" height="7" rx="3.5" fill="#0F2A44"/><rect x="24" y="49" width="46" height="7" rx="3.5" fill="#0F2A44"/><rect x="24" y="65" width="46" height="7" rx="3.5" fill="#0F2A44"/><rect x="24" y="81" width="30" height="7" rx="3.5" fill="#0F2A44"/><rect x="80" y="28" width="5" height="64" rx="2.5" fill="#B08D57"/><circle cx="95" cy="44" r="4.5" fill="#B08D57"/><circle cx="95" cy="72" r="4.5" fill="#B08D57"/></svg>';
+const BRAND = (title, text, list) => `<div class="brand"><div class="logo"><div class="mark">${MARK_SVG}</div>Mitakshara</div>
   <div><h2>${title}</h2><p>${text}</p>${list ? `<ul>${list.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}</div>
   <div class="small">Your data stays on this computer, encrypted.</div></div>`;
 
@@ -196,7 +198,7 @@ const STAGES = [
 ];
 function shellView() {
   const p = S.status.vault.profile;
-  root().innerHTML = `<div class="shell"><aside class="side"><div class="logo"><div class="mark">M</div>Mitakshara</div>
+  root().innerHTML = `<div class="shell"><aside class="side"><div class="logo"><div class="mark">${MARK_SVG}</div>Mitakshara</div>
     <nav class="nav">${TABS.map(([t, i]) => `<button data-tab="${t}" class="${S.tab === t ? 'on' : ''}"><span class="ic">${i}</span>${t}</button>`).join('')}</nav>
     <div class="sidefoot">Signed in as<br><b class="sidename">${esc(p?.name || '')}</b><br><button class="btn ghost sm" id="lockbtn">Lock (Ctrl/Cmd+L)</button></div></aside>
     <main class="main" id="page"></main></div>`;

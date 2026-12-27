@@ -6,7 +6,6 @@ const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
 const { spawn } = require('child_process');
-const { windowsScript } = require('./relaunch');
 const RELEASE_PUBLIC_KEY = 'MCowBQYDK2VwAyEANYHs0NNTcsYMtN1ceSYzmFk34ktBATtB8XKMrBbQrcc=';
 const URL_ = 'https://fyvplhtpsxpxvvsilzqq.supabase.co/functions/v1/mitakshara-update';
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) > (y[i] || 0)) return true; if ((x[i] || 0) < (y[i] || 0)) return false; } return false; };
@@ -38,10 +37,9 @@ module.exports = function (c) {
     async updateInstall() {
       if (!downloaded) throw new Error('Download the update first.');
       if (plat === 'win32') {
-        // A small helper waits for this window to close, installs, then opens Mitakshara again.
-        const cmd = path.join(path.dirname(downloaded), 'mitakshara-update.cmd');
-        fs.writeFileSync(cmd, windowsScript({ pid: process.pid, installer: downloaded, exe: process.execPath, version: found.version }));
-        spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/c', cmd], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+        // The installer itself does it all, with no window: it closes Mitakshara, installs, and opens it again
+        // (--force-run; see build/installer.nsh). No command-prompt helper, so no black windows on the screen.
+        spawn(downloaded, ['/S', '--force-run', '--updated'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
         setTimeout(() => app.quit(), 300); setTimeout(() => app.exit(0), 5000); return true;
       }
       if (plat === 'darwin') {
