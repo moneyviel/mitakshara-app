@@ -42,7 +42,7 @@ module.exports = function (c) {
         const cmd = path.join(path.dirname(downloaded), 'mitakshara-update.cmd');
         fs.writeFileSync(cmd, windowsScript({ pid: process.pid, installer: downloaded, exe: process.execPath, version: found.version }));
         spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/c', cmd], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-        setTimeout(() => app.quit(), 300); return true;
+        setTimeout(() => app.quit(), 300); setTimeout(() => app.exit(0), 5000); return true;
       }
       if (plat === 'darwin') {
         const bundle = path.resolve(process.execPath, '..', '..', '..'); const tmp = path.join(path.dirname(downloaded), 'unpacked');

@@ -62,11 +62,12 @@ jobs:
           Get-Content "$env:MITAKSHARA_DATA\licence\installation.json"
           Stop-Process -Id $p.Id -Force
       - name: Update test on Windows (installs, then Mitakshara opens again by itself)
+        timeout-minutes: 10
         shell: pwsh
         run: |
           $env:MITAKSHARA_DATA = "$env:RUNNER_TEMP\mk-data"
           $setup = (Resolve-Path "dist\Mitakshara-Setup-*.exe").Path
-          Start-Process -FilePath $setup -ArgumentList '/S' -Wait
+          $i0 = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru; $i0.WaitForExit()
           $exe = "$env:LOCALAPPDATA\Programs\Mitakshara\Mitakshara.exe"
           if (!(Test-Path $exe)) { "Installed app not found at $exe"; exit 1 }
           function WaitNew($old, $secs) { for ($i = 0; $i -lt $secs; $i++) { Start-Sleep 1; $n = Get-Process Mitakshara -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old -and $_.Path -eq $exe }; if ($n) { return $n[0] } }; return $null }
@@ -80,7 +81,7 @@ jobs:
           if ($n) { "New way: Mitakshara opened again after the update (pid $($n.Id))" } else { "New way: Mitakshara did NOT open again"; exit 1 }
           Get-Process Mitakshara -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
           # 2) the old way (updates started from v0.6.0): installer run with /S --force-run must reopen the app
-          Start-Process -FilePath $setup -ArgumentList '/S','--force-run' -Wait
+          $i1 = Start-Process -FilePath $setup -ArgumentList '/S','--force-run' -PassThru; $i1.WaitForExit()
           $n = WaitNew 0 60
           if ($n) { "Old way: Mitakshara opened again after the update (pid $($n.Id))" } else { "Old way: Mitakshara did NOT open again"; exit 1 }
           Get-Process Mitakshara -ErrorAction SilentlyContinue | Stop-Process -Force
