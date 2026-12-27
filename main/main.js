@@ -84,6 +84,11 @@ if (!app.requestSingleInstanceLock()) { app.quit(); }
 let win = null, vault = null, licence = null, idleTimer = null;
 const VERSION = app.getVersion();
 
+/* display choice for this computer (not client data, so kept outside the encrypted vault): open in full screen, on by default */
+const uiFile = () => path.join(app.getPath('userData'), 'display.json');
+function uiPrefs() { try { const j = JSON.parse(fs.readFileSync(uiFile(), 'utf8')); return { fullScreenOnOpen: j.fullScreenOnOpen !== false }; } catch { return { fullScreenOnOpen: true }; } }
+function setUiPrefs(p) { const t = uiFile() + '.tmp'; fs.writeFileSync(t, JSON.stringify({ fullScreenOnOpen: p.fullScreenOnOpen !== false })); fs.renameSync(t, uiFile()); }
+function toggleFullScreen(on) { if (!win || win.isDestroyed()) return false; const want = typeof on === 'boolean' ? on : !win.isFullScreen(); win.setFullScreen(want); return want; }
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 980, minHeight: 640, show: false,
@@ -101,13 +106,16 @@ function createWindow() {
   // always open full-size and always visible. Windows ignores the first "show" when the app was started hidden
   // (for example by the silent updater), so show it again a moment later, and also if the page never reports ready.
   const reveal = () => { if (!win || win.isDestroyed()) return; if (!win.isVisible()) win.show(); if (!win.isMaximized()) win.maximize(); if (win.isMinimized()) win.restore(); win.focus(); };
-  win.once('ready-to-show', () => { win.show(); win.maximize(); setTimeout(reveal, 400); setTimeout(reveal, 1500); });
+  win.once('ready-to-show', () => { win.show(); win.maximize(); setTimeout(reveal, 400); setTimeout(reveal, 1500); if (uiPrefs().fullScreenOnOpen) setTimeout(() => toggleFullScreen(true), 700); });
+  const fsTell = () => { if (win && !win.isDestroyed()) win.webContents.send('fullscreen', win.isFullScreen()); };
+  win.on('enter-full-screen', fsTell); win.on('leave-full-screen', fsTell);
   setTimeout(reveal, 8000);
   // never navigate away from the app, never open new windows inside it
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   // keyboard shortcuts (Windows has no menu bar any more)
   win.webContents.on('before-input-event', (e, i) => {
+    if (i.type === 'keyDown' && i.key === 'F11' && !i.control && !i.meta && !i.alt) { e.preventDefault(); toggleFullScreen(); return; }
     if (i.type !== 'keyDown' || !(i.control || i.meta)) return;
     const k = i.key.toLowerCase(); const wc = win.webContents;
     if (k === 'l' && !i.shift) { e.preventDefault(); lockNow('manual'); }
@@ -145,6 +153,9 @@ function startIdleWatch() {
 
 /* ---- safe bridge: every call is checked here; the screen never sees keys ---- */
 const handlers = {
+  async fullScreen(a) { return { on: toggleFullScreen(a && typeof a.on === 'boolean' ? a.on : undefined) }; },
+  async displayPrefs() { return { ...uiPrefs(), on: !!(win && win.isFullScreen()) }; },
+  async setDisplayPrefs(a) { setUiPrefs({ fullScreenOnOpen: !!(a && a.fullScreenOnOpen) }); return uiPrefs(); },
   async status() {
     const lic = await licence.status();
     const exists = vault.exists();

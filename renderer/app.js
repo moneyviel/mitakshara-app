@@ -246,9 +246,12 @@ PAGES.Settings = async () => {
      <div class="row"><span class="muted">Works offline until</span><span>${fd(L.offlineUntil)}</span></div>
      ${idBox(L.installationId)}
      <div class="flex mt14"><button class="btn ghost sm" id="set_chk">Check licence now</button><span class="grow"></span><button class="btn ghost sm" id="set_move">Move licence to another computer</button></div></div>
+    <div class="card"><h2>Display</h2>
+     <label class="flex small plabel"><input type="checkbox" id="set_fs"> <span><b>Open Mitakshara in full screen</b><div class="muted">Fills the whole screen when Mitakshara opens. You can switch any time with the button at the top right or the F11 key.</div></span></label></div>
     <div class="card"><h2>About</h2><div class="row"><span class="muted">Version</span><span>${esc(st.version)}</span></div><div class="row"><span class="muted">Made by</span><span>Mitakshara by ZyroViel</span></div><div class="small muted mt8">© 2026 ZyroViel. All rights reserved. Mitakshara is licensed, not sold, for use on one activated computer. Copying, reverse engineering, changing or sharing the app is not allowed.</div><div class="row"><span class="muted">Your name</span><span>${esc(st.vault.profile?.name)}</span></div><div class="row"><span class="muted">Sign-in email</span><span>${esc(st.vault.profile?.email)}</span></div><div class="row"><span class="muted">Workspace created</span><span>${fd(st.vault.profile?.created)}</span></div></div>
    </div>`);
   wireCopy();
+  call('displayPrefs').then(p => { const c = $('#set_fs'); if (c) { c.checked = p.fullScreenOnOpen !== false; c.onchange = async () => { await call('setDisplayPrefs', { fullScreenOnOpen: c.checked }); toast(c.checked ? 'Mitakshara will open in full screen.' : 'Mitakshara will open in a normal window.'); }; } }).catch(() => {});
   $('#set_lock').onchange = async e => { await call('setAutoLock', { minutes: +e.target.value }); S.status = await call('status'); toast('Auto-lock set to ' + e.target.value + ' minutes.'); };
   $('#set_pw').onclick = () => {
     const m = modal(`<h2>Change password</h2><label>Current password</label>${pwField('cp_old')}<label>New password</label>${pwField('cp_new')}<div class="checks" id="cp_chk"></div><label>Type the new password again</label>${pwField('cp_new2')}<div class="flex end mt14"><button class="btn" id="cp_go">Change password</button></div><div class="err" id="cp_err"></div>`);

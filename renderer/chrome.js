@@ -22,20 +22,29 @@ S.collapsed = false;
 function renderTB(full) {
   const tb = $('#tb'); if (!tb) return;
   tb.className = 'tb ' + (PLAT === 'darwin' ? 'mac' : 'win');
-  if (!full) { tb.innerHTML = `<div class="tb-brand"><span class="mark sm">${MARK_SVG}</span>Mitakshara<span class="byzv">by ZyroViel</span></div>`; return; }
+  if (!full) { tb.innerHTML = `<div class="tb-brand"><span class="mark sm">${MARK_SVG}</span>Mitakshara<span class="byzv">by ZyroViel</span></div><div class="tb-right nodrag"><button class="tb-btn tb-icon" id="tb_fs" title="Full screen (F11)" aria-label="Full screen"></button></div>`; fsWire(); return; }
   const p = S.status.vault.profile || {}; const ini = (p.name || 'M').split(' ').map(x => x[0]).slice(0, 2).join('').toUpperCase();
   tb.innerHTML = `<div class="tb-brand"><span class="mark sm">${MARK_SVG}</span>Mitakshara<span class="byzv">by ZyroViel</span></div>
     <button class="tb-search nodrag" id="tb_search">${svg(IC.search, 16)}<span>Search clients, cases, documents, bills…</span><kbd>${PLAT === 'darwin' ? '⌘' : 'Ctrl'} K</kbd></button>
     <div class="tb-right nodrag"><button class="tb-btn tb-upd hidden" id="tb_upd"></button><button class="tb-btn tb-new" id="tb_new">${svg(IC.plus, 16)} New</button>
      <button class="tb-btn tb-icon" id="tb_bell" title="Needs attention">${svg(IC.bell, 18)}<i class="tb-dot hidden" id="tb_dot"></i></button>
+     <button class="tb-btn tb-icon" id="tb_fs" title="Full screen (F11)" aria-label="Full screen"></button>
      <button class="tb-avatar" id="tb_me" title="${esc(p.name || '')}">${esc(ini)}</button></div>`;
   $('#tb_search').onclick = () => palette();
   $('#tb_new').onclick = e => newMenu(e.currentTarget);
   $('#tb_bell').onclick = e => attentionMenu(e.currentTarget);
   $('#tb_me').onclick = e => meMenu(e.currentTarget);
   $('#tb_upd').onclick = () => updRun();
-  updPaint();
+  updPaint(); fsWire();
 }
+
+/* full screen: the button on the top bar works both ways (F11 too); its picture shows what a click will do */
+let FS_ON = false;
+const FS_IN = '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>', FS_OUT = '<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>';
+function fsPaint() { const b = $('#tb_fs'); if (!b) return; b.innerHTML = svg(FS_ON ? FS_OUT : FS_IN, 17); b.title = FS_ON ? 'Exit full screen (F11)' : 'Full screen (F11)'; b.setAttribute('aria-label', b.title); }
+function fsWire() { const b = $('#tb_fs'); if (!b) return; b.onclick = async () => { const r = await call('fullScreen'); FS_ON = !!(r && r.on); fsPaint(); }; fsPaint(); }
+if (window.mk && mk.onFullScreen) mk.onFullScreen(on => { FS_ON = !!on; fsPaint(); });
+call('displayPrefs').then(p => { FS_ON = !!(p && p.on); fsPaint(); }).catch(() => {});
 
 /* ---------- sidebar shell ---------- */
 shellView = function () {
