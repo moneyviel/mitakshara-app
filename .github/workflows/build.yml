@@ -28,7 +28,10 @@ jobs:
         run: |
           set -e
           APP=$(ls -d dist/mac/Mitakshara.app)
-          codesign -dv dist/mac-arm64/Mitakshara.app 2>&1 | head -3 || true
+          # both Mac builds must carry one complete, valid signature, or Apple-chip Macs call the app "damaged"
+          for A in dist/mac-arm64/Mitakshara.app dist/mac/Mitakshara.app; do codesign --verify --deep --strict --verbose=2 "$A" && echo "Signature valid: $A"; done
+          # the same check on the app inside the arm64 disk image (what a user actually downloads)
+          D=$(ls dist/Mitakshara-*-arm64.dmg); M=$(mktemp -d); hdiutil attach -nobrowse -readonly -mountpoint "$M" "$D" >/dev/null; codesign --verify --deep --strict "$M/Mitakshara.app" && echo "Disk image app signature valid"; hdiutil detach "$M" >/dev/null
           codesign -dv "$APP" 2>&1 | head -5 || true
           export MITAKSHARA_DATA="$RUNNER_TEMP/mk-data"
           "$APP/Contents/MacOS/Mitakshara" > "$RUNNER_TEMP/mk.log" 2>&1 &

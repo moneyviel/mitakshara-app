@@ -1,7 +1,7 @@
 {
   "name": "mitakshara",
   "productName": "Mitakshara",
-  "version": "0.8.9",
+  "version": "0.9.0",
   "description": "Mitakshara: private, offline-first law chamber workspace",
   "author": "MoneyViel",
   "license": "UNLICENSED",
@@ -49,7 +49,7 @@
           ]
         }
       ],
-      "identity": "-",
+      "identity": null,
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "icon": "build/icon.png",
@@ -87,6 +87,7 @@
       "enableNodeCliInspectArguments": false,
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true
-    }
+    },
+    "afterSign": "tools/mac-sign.js"
   }
 }
